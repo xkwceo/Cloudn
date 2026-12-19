@@ -1,4 +1,4 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 // GitHub 仓库浏览与下载，界面参考 YunX（AGPL-3.0）。
 import CloudnKit
 import SwiftUI
@@ -9,7 +9,7 @@ extension AppModel {
     /// 下载 GitHub 文件：配置了镜像时走镜像；直连且有 Token 时带上鉴权（私有仓库的 raw 文件需要）
     func downloadGitHubFile(url: String, name: String, size: Int64 = -1, folder: String = "", group: DownloadGroup? = nil) {
         let mirrored = GitHubMirror.apply(url, prefix: settings.githubMirror)
-        var headers = ["User-Agent": "Cloudn-iOS"]
+        var headers = ["User-Agent": "Vortex-iOS"]
         if mirrored == url, !settings.githubToken.isEmpty, URL(string: url)?.host == "raw.githubusercontent.com" {
             headers["Authorization"] = "Bearer " + settings.githubToken
         }
@@ -461,7 +461,7 @@ struct GitHubSettingsView: View {
                 group.addTask {
                     guard let url = URL(string: GitHubMirror.apply(target, prefix: prefix)) else { return (prefix, nil) }
                     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
-                    request.setValue("Cloudn-iOS", forHTTPHeaderField: "User-Agent")
+                    request.setValue("Vortex-iOS", forHTTPHeaderField: "User-Agent")
                     let start = Date()
                     guard let (data, response) = try? await URLSession.shared.data(for: request),
                           (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return (prefix, nil) }

@@ -1,4 +1,4 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 import CloudnKit
 import CryptoKit
 import SwiftUI
@@ -240,7 +240,7 @@ struct DownloadDebugView: View {
 
     /// 整份文本（复制用）：直链查询串里的签名去掉，免得贴出去就能被人直接下载
     static func snapshot(_ item: DownloadItem, sha256: String?, log: [String]) -> String {
-        var out = ["Cloudn \(AppModel.currentVersion) 下载调试信息"]
+        var out = ["Vortex \(AppModel.currentVersion) 下载调试信息"]
         for section in sections(item) {
             out.append("\n[\(section.title)]")
             for (k, v) in section.rows { out.append("\(k)：\(stripQuery(v))") }

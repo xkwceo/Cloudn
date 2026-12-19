@@ -1,10 +1,10 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 import UIKit
 import UniformTypeIdentifiers
 
-/// 分享扩展：在 Safari、微信、抖音等应用里「分享 → Cloudn」，把链接或文案交给主应用解析。
+/// 分享扩展：在 Safari、微信、抖音等应用里「分享 → Vortex」，把链接或文案交给主应用解析。
 /// 先通过 cloudn://resolve?text=… 唤起主应用，并确认它真的到了前台（分享来源的应用随之进入后台）才收起；
-/// 系统说打开了、其实没跳过去（新系统上会这样）时，把内容放进剪贴板，给「打开 Cloudn」重试和「完成」，不再一闪就消失。
+/// 系统说打开了、其实没跳过去（新系统上会这样）时，把内容放进剪贴板，给「打开 Vortex」重试和「完成」，不再一闪就消失。
 /// 唤起成功就不动用户的剪贴板。
 final class ShareViewController: UIViewController {
     /// viewDidAppear 可能不止一次（弹出的提示框收起后等）：只处理一次，免得重复唤起主应用
@@ -53,9 +53,9 @@ final class ShareViewController: UIViewController {
         comps.queryItems = [URLQueryItem(name: "text", value: text)]
         sharedURL = comps.url
         if await open() { return }
-        // 没能跳过去才借用剪贴板兜底：手动打开 Cloudn 也会提示粘贴
+        // 没能跳过去才借用剪贴板兜底：手动打开 Vortex 也会提示粘贴
         UIPasteboard.general.string = text
-        show(title: "链接已复制", detail: "点「打开 Cloudn」继续；如果仍没有跳转，手动打开 Cloudn 即可粘贴解析。", canRetry: true)
+        show(title: "链接已复制", detail: "点「打开 Vortex」继续；如果仍没有跳转，手动打开 Vortex 即可粘贴解析。", canRetry: true)
     }
 
     /// 唤起主应用，并等它真的到前台（最多 2 秒）；到了就收起扩展，返回 true
@@ -108,7 +108,7 @@ final class ShareViewController: UIViewController {
         spinner.color = Self.clay
 
         var primary = UIButton.Configuration.filled()
-        primary.title = "打开 Cloudn"
+        primary.title = "打开 Vortex"
         primary.baseBackgroundColor = Self.clay
         primary.baseForegroundColor = Self.onClay
         primary.cornerStyle = .capsule
@@ -145,7 +145,7 @@ final class ShareViewController: UIViewController {
     private func setOpening() {
         spinner.startAnimating()
         spinner.isHidden = false
-        titleLabel.text = "正在打开 Cloudn…"
+        titleLabel.text = "正在打开 Vortex…"
         detailLabel.isHidden = true
         openButton.isHidden = true
         doneButton.isHidden = true
@@ -163,11 +163,11 @@ final class ShareViewController: UIViewController {
         UIAccessibility.post(notification: .screenChanged, argument: titleLabel)
     }
 
-    /// 用户点了「打开 Cloudn」：在点按里再唤起一次（新系统可能只允许由用户操作触发）
+    /// 用户点了「打开 Vortex」：在点按里再唤起一次（新系统可能只允许由用户操作触发）
     private func retryOpen() {
         Task {
             if await open() { return }
-            show(title: "没能自动跳转", detail: "链接已在剪贴板里，手动打开 Cloudn 即可粘贴解析。", canRetry: true)
+            show(title: "没能自动跳转", detail: "链接已在剪贴板里，手动打开 Vortex 即可粘贴解析。", canRetry: true)
         }
     }
 

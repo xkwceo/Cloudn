@@ -1,4 +1,4 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 import CloudnKit
 import SwiftUI
 import UIKit
@@ -220,7 +220,7 @@ final class WebLoginStore {
     func diagnostics() async -> String {
         guard let webView else { return "没有网页" }
         let value = (try? await webView.evaluateJavaScript(LoginWebView.diagnosticsScript) as? String) ?? "读取失败"
-        let text = "Cloudn 网页登录排查\n系统 iOS \(UIDevice.current.systemVersion) · 电脑版页面 \(desktop ? "是" : "否")\n\(value)"
+        let text = "Vortex 网页登录排查\n系统 iOS \(UIDevice.current.systemVersion) · 电脑版页面 \(desktop ? "是" : "否")\n\(value)"
         Log.info("网页登录：排查信息 \(value)")
         return text
     }

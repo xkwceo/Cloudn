@@ -1,4 +1,4 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 import CloudnKit
 import SwiftUI
 import UIKit
@@ -471,13 +471,13 @@ struct ResolveView: View {
     private var firstRunCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("粘贴一个链接").font(.cardTitle).foregroundStyle(Color.ink)
-            Text("网盘分享、短视频、网页视频、GitHub 或磁力链接都可以。复制后点下方的「粘贴」，Cloudn 会自动识别并解析。")
+            Text("网盘分享、短视频、网页视频、GitHub 或磁力链接都可以。复制后点下方的「粘贴」，Vortex 会自动识别并解析。")
                 .font(.subheadline)
                 .foregroundStyle(Color.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 IconView(.share, size: 14).foregroundStyle(Color.ink3)
-                Text("在其他 App 里点「分享」→ Cloudn 也能直接打开")
+                Text("在其他 App 里点「分享」→ Vortex 也能直接打开")
                     .font(.footnote)
                     .foregroundStyle(Color.ink3)
                     .fixedSize(horizontal: false, vertical: true)

@@ -1,4 +1,4 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 import CloudnKit
 import CommonCrypto
 import CryptoKit
@@ -38,7 +38,7 @@ enum AuthBackup {
         var errorDescription: String? {
             switch self {
             case .emptyPassphrase: return "请输入口令"
-            case .badFile: return "不是有效的 Cloudn 认证备份文件"
+            case .badFile: return "不是有效的 Vortex 认证备份文件"
             case .wrongPassphrase: return "口令错误，或备份文件已损坏"
             }
         }
@@ -96,7 +96,7 @@ enum AuthBackup {
     static func writeTemporaryFile(_ data: Data) throws -> URL {
         let f = DateFormatter()
         f.dateFormat = "yyyyMMdd-HHmm"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Cloudn-认证备份-\(f.string(from: Date())).\(fileExtension)")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Vortex-认证备份-\(f.string(from: Date())).\(fileExtension)")
         try data.write(to: url, options: [.atomic, .completeFileProtection])
         return url
     }
