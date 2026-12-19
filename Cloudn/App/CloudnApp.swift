@@ -45,7 +45,7 @@ struct RootView: View {
     var body: some View {
         AppTabView { ResolveView() } me: { AccountsView() }
         .acceptsLinkDrop()
-        .background(Color.paper)
+        .background(GlassBackground())
         .background(WindowSceneReader { ToastWindowPresenter.shared.install(in: $0, model: model) })
         .background(WindowTint(color: model.settings.accentUIColor))
         .sheet(isPresented: Binding(get: { !model.settings.acceptedNotice }, set: { _ in })) {
@@ -137,9 +137,9 @@ struct NoticeSheet: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
             .readableWidth()
-            .background(Color.paper)
+            .background(GlassBackground())
         }
-        .background(Color.paper)
+        .background(GlassBackground())
         .presentationDetents([.large])
     }
 }

@@ -56,7 +56,7 @@ struct ShareBrowserView: View {
             .coordinateSpace(name: Self.space)
             .scrollPosition(id: $topRow, anchor: .top)
             .scrollDismissesKeyboard(.immediately)
-            .background(Color.paper)
+            .background(GlassBackground())
             .onPreferenceChange(HeaderOffsetKey.self) { y in
                 let hidden = y < 0
                 if hidden != headerHidden { headerHidden = hidden }

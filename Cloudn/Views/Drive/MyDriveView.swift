@@ -20,7 +20,7 @@ struct MyDriveView: View {
             ScrollView {
                 EmptyStateCard(icon: .cloud, title: "暂不支持", detail: "\(platform.displayName)暂不支持文件管理").padding(16)
             }
-            .background(Color.paper)
+            .background(GlassBackground())
         }
     }
 }
@@ -113,7 +113,7 @@ struct DriveFolderView: View {
         }
         .scrollContentBackground(.hidden)
         .readableWidth()
-        .background(Color.paper)
+        .background(GlassBackground())
         .overlay { if loading && items.isEmpty { Spinner(size: 28) } }
         .refreshable { await load() }
         .searchable(text: $query, prompt: "在当前文件夹中搜索")

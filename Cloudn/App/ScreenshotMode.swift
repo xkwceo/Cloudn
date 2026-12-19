@@ -733,7 +733,7 @@ struct ScreenshotRootView: View {
 
     var body: some View {
         AppTabView { resolveTab } me: { meTab }
-        .background(Color.paper)
+        .background(GlassBackground())
         .background(WindowSceneReader { ToastWindowPresenter.shared.install(in: $0, model: model) })
         .background(WindowTint(color: model.settings.accentUIColor))
         .onAppear(perform: setUp)

@@ -73,7 +73,7 @@ struct NetworkProxyView: View {
         }
         .scrollContentBackground(.hidden)
         .readableWidth()
-        .background(Color.paper)
+        .background(GlassBackground())
         .navigationTitle("网络代理")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

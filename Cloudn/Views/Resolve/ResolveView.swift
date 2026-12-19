@@ -119,7 +119,7 @@ struct ResolveView: View {
                 .animation(.spring(response: 0.35, dampingFraction: 0.86), value: clipboardOffer)
                 .animation(.spring(response: 0.35, dampingFraction: 0.86), value: detectionKey)
             }
-            .background(Color.paper)
+            .background(GlassBackground())
             // 输入框浮在底部：提示出现在它上方
             .liftsToast()
             .navigationTitle("解析")

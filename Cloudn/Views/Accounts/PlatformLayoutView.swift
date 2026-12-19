@@ -82,7 +82,7 @@ struct PlatformLayoutView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(Color.paper)
+                .background(GlassBackground())
             }
             .navigationTitle("排序与显示")
             .navigationBarTitleDisplayMode(.inline)

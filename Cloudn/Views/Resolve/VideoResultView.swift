@@ -102,7 +102,7 @@ struct VideoResultView: View {
             .readableWidth()
         }
         .coordinateSpace(name: Self.space)
-        .background(Color.paper)
+        .background(GlassBackground())
         .onPreferenceChange(HeaderOffsetKey.self) { y in
             let hidden = y < 0
             if hidden != headerHidden { headerHidden = hidden }

@@ -52,7 +52,7 @@ struct TextPreviewView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .background(Color.paper)
+            .background(GlassBackground())
             .navigationTitle(item.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

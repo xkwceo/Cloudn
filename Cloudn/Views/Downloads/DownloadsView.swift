@@ -229,7 +229,7 @@ struct DownloadsView: View {
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 0)
             .readableWidth()
-            .background(Color.paper)
+            .background(GlassBackground())
             .navigationTitle("下载")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {

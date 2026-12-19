@@ -107,7 +107,7 @@ struct AccountsView: View {
                 .padding(.bottom, 24)
                 .readableWidth()
             }
-            .background(Color.paper)
+            .background(GlassBackground())
             .onChange(of: loggedKinds) { old, new in
                 // 自定义过显示哪些：新登录的平台自动显示，免得登录完找不到
                 let added = new.subtracting(old)

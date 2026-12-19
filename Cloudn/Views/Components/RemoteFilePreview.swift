@@ -56,7 +56,7 @@ struct RemoteFilePreview: View {
             }
             .padding(32)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.paper)
+            .background(GlassBackground())
             .task { await fetch() }
         }
     }

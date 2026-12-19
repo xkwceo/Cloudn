@@ -176,7 +176,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .readableWidth()
-        .background(Color.paper)
+        .background(GlassBackground())
         .navigationTitle("设置")
         .sheet(isPresented: $showingLayout) { PlatformLayoutView() }
         .navigationBarTitleDisplayMode(.inline)
@@ -473,7 +473,7 @@ struct LicenseView: View {
             }
             .padding()
         }
-        .background(Color.paper)
+        .background(GlassBackground())
         .navigationTitle("开源许可")
         .navigationBarTitleDisplayMode(.inline)
     }

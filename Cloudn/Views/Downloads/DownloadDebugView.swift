@@ -27,7 +27,7 @@ struct DownloadDebugView: View {
                     EmptyStateCard(icon: .warning, title: "任务已删除")
                         .padding(16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.paper)
+                        .background(GlassBackground())
                 }
             }
             .navigationTitle("调试信息")

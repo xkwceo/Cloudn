@@ -10,6 +10,13 @@ private func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
     Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
 }
 
+/// 带透明度的动态颜色（玻璃层用）
+private func dynamicAlpha(_ light: UInt32, _ lightAlpha: CGFloat, _ dark: UInt32, _ darkAlpha: CGFloat) -> Color {
+    Color(UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor(hex: dark, alpha: darkAlpha) : UIColor(hex: light, alpha: lightAlpha)
+    })
+}
+
 extension UIColor {
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
         self.init(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
@@ -22,23 +29,23 @@ extension UIColor {
 
 extension Color {
     /// 页面底色
-    static let paper = dynamic(0xF7F5EF, 0x161513)
+    static let paper = dynamic(0xEAF0FA, 0x0B1020)
     /// 卡片
-    static let surface = dynamic(0xFFFEFB, 0x23221F)
+    static let surface = dynamicAlpha(0xFFFFFF, 0.55, 0xFFFFFF, 0.08)
     /// 图标底、输入框底等弱填充
-    static let fillMuted = dynamic(0xEFEBE2, 0x2E2C28)
+    static let fillMuted = dynamicAlpha(0xFFFFFF, 0.38, 0xFFFFFF, 0.07)
     /// 1pt 细线
-    static let hairline = dynamic(0xE3DED3, 0x3A3833)
+    static let hairline = dynamicAlpha(0xFFFFFF, 0.70, 0xFFFFFF, 0.20)
     /// 卡片内分隔线（比外框更淡）
-    static let divider = dynamic(0xECE8DE, 0x302E2A)
+    static let divider = dynamicAlpha(0x8A97B5, 0.22, 0xFFFFFF, 0.10)
     /// 进度条 / 进度环的底轨：比细线深一级，在卡片上看得出来；强调色进度对它仍有 3:1 以上
-    static let track = dynamic(0xD6CFC2, 0x4A4740)
-    static let ink = dynamic(0x1F1E1B, 0xEDEAE3)
-    static let ink2 = dynamic(0x66625A, 0xA8A397)
+    static let track = dynamicAlpha(0x8A97B5, 0.35, 0xFFFFFF, 0.18)
+    static let ink = dynamic(0x14213D, 0xF2F5FC)
+    static let ink2 = dynamic(0x4A5878, 0xB9C4DE)
     /// 三级文字：对纸色、卡片底的对比度在两种外观下都不低于 4.5:1
-    static let ink3 = dynamic(0x736E66, 0x8F8A80)
+    static let ink3 = dynamic(0x5B6B8C, 0x93A3C4)
     /// 视频平台图标底（陶土浅）
-    static let claySoft = dynamic(0xF2E2D7, 0x3A2A22)
+    static let claySoft = dynamicAlpha(0xFFFFFF, 0.45, 0xFFFFFF, 0.09)
     static let clayInk = dynamic(0x8E3F22, 0xF0A383)
     /// 滑动操作按钮的底色：系统在上面画白字，深浅色下都要够深（clayInk / ink2 在深色下偏浅，白字看不清）
     static let swipeDestructive = dynamic(0x8E3F22, 0x9A4A2A)
@@ -137,6 +144,7 @@ struct PlatformTile: View {
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
             .fill(mark.isVideo ? Color.claySoft : Color.fillMuted)
+            .overlay { RoundedRectangle(cornerRadius: size * 0.29, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
             .frame(width: size, height: size)
             .overlay {
                 // 实心图形视觉上更重，略缩一点与线性对齐
@@ -183,17 +191,25 @@ extension Label where Title == Text, Icon == Image {
 // MARK: - 卡片与列表
 
 extension View {
-    /// 卡片：暖白底 + 1pt 细线
-    func card(radius: CGFloat = 16, padding: CGFloat? = nil) -> some View {
+    /// 卡片：玻璃拟态——毛玻璃材质 + 半透明白 + 高光描边 + 柔影
+    func card(radius: CGFloat = 20, padding: CGFloat? = nil) -> some View {
         self
             .padding(padding ?? 0)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .background(Color.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
+            .overlay {
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(0.75), Color.white.opacity(0.15)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
+            }
+            .shadow(color: Color(red: 0.25, green: 0.35, blue: 0.65).opacity(0.14), radius: 16, y: 8)
     }
 
     /// List / Form 放到纸色底上
     func paperList() -> some View {
-        self.scrollContentBackground(.hidden).background(Color.paper)
+        self.scrollContentBackground(.hidden).background(GlassBackground())
     }
 
     /// 列表分组行：卡片底色 + 淡分隔线
@@ -337,7 +353,7 @@ struct PillButtonStyle: ButtonStyle {
     private var background: AnyShapeStyle {
         switch kind {
         case .primary: return AnyShapeStyle(.tint)
-        case .secondary: return AnyShapeStyle(Color.surface)
+        case .secondary: return AnyShapeStyle(.ultraThinMaterial)
         case .dark: return AnyShapeStyle(Color.ink)
         }
     }
@@ -426,7 +442,7 @@ struct CircleIconButtonStyle: ButtonStyle {
         configuration.label
             .frame(width: size, height: size)
             .modifier(OnAccentForeground(fallback: filled ? nil : (foreground ?? Color.ink)))
-            .background(filled ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.clear), in: Circle())
+            .background(filled ? AnyShapeStyle(.tint) : AnyShapeStyle(.ultraThinMaterial), in: Circle())
             .overlay { if !filled { Circle().strokeBorder(Color.hairline, lineWidth: 1) } }
             // 视觉上小一些，点按区域不小于 44pt
             .frame(minWidth: 44, minHeight: 44)
@@ -473,7 +489,7 @@ struct FilterChip: View {
                 .padding(.vertical, 6)
                 .frame(minHeight: 32)
                 .foregroundStyle(selected ? Color.paper : Color.ink)
-                .background(selected ? Color.ink : Color.clear, in: Capsule())
+                .background(selected ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
                 .overlay { if !selected { Capsule().strokeBorder(Color.hairline, lineWidth: 1) } }
                 .expandedHitArea(6)
         }
@@ -566,5 +582,31 @@ struct ProgressRing: View {
             }
         }
         .frame(width: size, height: size)
+    }
+}
+
+
+/// 玻璃拟态全局背景：蓝粉青渐变 + 柔光色晕，毛玻璃卡片透出底色
+struct GlassBackground: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: scheme == .dark
+                    ? [Color(red: 0.04, green: 0.06, blue: 0.14), Color(red: 0.10, green: 0.08, blue: 0.22), Color(red: 0.03, green: 0.12, blue: 0.18)]
+                    : [Color(red: 0.87, green: 0.92, blue: 1.00), Color(red: 0.93, green: 0.89, blue: 1.00), Color(red: 0.85, green: 0.96, blue: 0.94)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(Color.blue.opacity(scheme == .dark ? 0.35 : 0.30))
+                .frame(width: 320, height: 320).blur(radius: 90)
+                .offset(x: -140, y: -260)
+            Circle().fill(Color.pink.opacity(scheme == .dark ? 0.28 : 0.26))
+                .frame(width: 300, height: 300).blur(radius: 100)
+                .offset(x: 160, y: -60)
+            Circle().fill(Color.teal.opacity(scheme == .dark ? 0.26 : 0.24))
+                .frame(width: 340, height: 340).blur(radius: 110)
+                .offset(x: -60, y: 300)
+        }
+        .ignoresSafeArea()
     }
 }
