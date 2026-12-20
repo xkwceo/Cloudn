@@ -94,7 +94,7 @@ final class AppSettings {
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: "appearance") }
     }
-    /// 平台图标：线性（默认）/ 实心。组件直接用 @AppStorage 读同一个键，改了即时生效
+    /// 平台图标：实心（默认）/ 线性。组件直接用 @AppStorage 读同一个键，改了即时生效
     var platformIconStyle: PlatformIconStyle {
         didSet { defaults.set(platformIconStyle.rawValue, forKey: PlatformIconStyle.key) }
     }
@@ -172,7 +172,7 @@ final class AppSettings {
         githubMirror = defaults.string(forKey: "githubMirror") ?? ""
         githubToken = Keychain.read("github.token").map { String(decoding: $0, as: UTF8.self) } ?? ""
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
-        platformIconStyle = PlatformIconStyle(rawValue: defaults.string(forKey: PlatformIconStyle.key) ?? "") ?? .line
+        platformIconStyle = PlatformIconStyle(rawValue: defaults.string(forKey: PlatformIconStyle.key) ?? "") ?? .solid
         hiddenDrives = defaults.stringArray(forKey: "hiddenDrives") ?? []
         autoCheckUpdates = defaults.bool(forKey: "autoCheckUpdates")
         acceptPrerelease = defaults.bool(forKey: "acceptPrerelease")
@@ -265,16 +265,16 @@ extension AppSettings {
 extension AppSettings {
     /// 预设主题色：每个都有深色模式下提亮的一份，避免深底上看不见
     static let accentPresets: [(name: String, hex: String, dark: String)] = [
-        ("陶土", "", ""), ("墨蓝", "3D5A80", "8FB3D9"), ("苔绿", "4F6F52", "8DB596"),
+        ("青瓷", "", ""), ("墨蓝", "3D5A80", "8FB3D9"), ("苔绿", "4F6F52", "8DB596"),
         ("赭石", "A0682A", "D9A066"), ("葡萄", "6E4E7E", "B596C4"), ("墨黑", "2B2A27", "E6E1D6")
     ]
 
-    /// 当前强调色（浅色 / 深色各一份）；未自定义时是资源里的陶土色
+    /// 当前强调色（浅色 / 深色各一份）；未自定义时是资源里的青瓷青
     var accentUIColor: UIColor {
         Self.accentUIColor(hex: accentHex) ?? UIColor(named: "AccentColor") ?? UIColor(red: 0.71, green: 0.33, blue: 0.18, alpha: 1)
     }
 
-    /// 某个主题色（RRGGBB）实际用的浅色 / 深色两份；hex 为空或格式不对返回 nil（用资源里的陶土色）。
+    /// 某个主题色（RRGGBB）实际用的浅色 / 深色两份；hex 为空或格式不对返回 nil（用资源里的青瓷青）。
     /// 浅色下对纸色不足 4.5:1 的（如赭石、自选的浅黄）自动压暗；深色用预设的提亮版，自选的按对比度自动提亮
     static func accentUIColor(hex: String) -> UIColor? {
         guard let raw = UIColor(hexString: hex) else { return nil }

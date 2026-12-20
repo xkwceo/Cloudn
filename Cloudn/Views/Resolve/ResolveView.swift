@@ -26,6 +26,7 @@ struct ResolveView: View {
     @State private var torrentTarget: TorrentTarget?
     @State private var importingTorrent = false
     @State private var showBookmarks = false
+    @State private var showAllPlatforms = false
     /// 在收藏面板里点的那一条：面板收起后再打开，免得结果页 / 批量进度页在面板退场途中弹出而被系统丢掉
     @State private var bookmarkToOpen: String?
     /// 网页嗅探打开的地址
@@ -42,6 +43,7 @@ struct ResolveView: View {
     @AppStorage(Clipboard.handledChangeKey) private var handledChange = -1
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
     /// 收藏卡片宽度随字号放大（最宽 260），大字号下标题不会只剩一个字
     @ScaledMetric(relativeTo: .subheadline) private var bookmarkWidth: CGFloat = 124
 
@@ -89,11 +91,12 @@ struct ResolveView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    headerSection
+                    platformSection
                     if isFirstRun { firstRunCard }
                     if !app.batchJobs.isEmpty { batchSection }
                     if !app.bookmarks.bookmarks.isEmpty { bookmarkSection }
                     if !app.bookmarks.history.isEmpty { historySection }
-                    supportFooter
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -110,6 +113,7 @@ struct ResolveView: View {
                         clipboardCard.transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     composer
+                    parseButton
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -180,6 +184,7 @@ struct ResolveView: View {
                       let account = app.accounts.list(retry.kind).first, account.updatedAt != retry.stamp else { return }
                 open(text: retry.text)
             }) { LoginSheet(kind: $0) }
+            .sheet(isPresented: $showAllPlatforms) { AllPlatformsView() }
             .sheet(isPresented: $showBookmarks, onDismiss: {
                 guard let text = bookmarkToOpen else { return }
                 bookmarkToOpen = nil
@@ -216,6 +221,76 @@ struct ResolveView: View {
         }
     }
 
+    // MARK: 头部与支持平台
+
+    private var headerSection: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Vortex").font(.pageTitle).foregroundStyle(Color.ink)
+            Text("全球链接 · 一站解析").font(.subheadline).foregroundStyle(Color.ink2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 支持平台 65+：8 个常用视频平台玻璃按钮（真实 logo 实心品牌色），点按去登录或看全部平台
+    private var platformSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel(title: "支持平台 \(VideoPlatform.allCases.count + SharePlatform.allCases.count)+")
+                Button("全部平台") { showAllPlatforms = true }
+                    .font(.subheadline).buttonStyle(TextLinkButtonStyle())
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                ForEach(Self.featuredPlatforms, id: \.rawValue) { platform in
+                    Button {
+                        if let kind = platform.accountKind {
+                            loginRetry = nil
+                            loginKind = kind
+                        } else {
+                            showAllPlatforms = true
+                        }
+                    } label: {
+                        VStack(spacing: 6) {
+                            PlatformGlyph(mark: .video(platform), size: 30)
+                                .frame(height: 36)
+                            Text(platform.displayName)
+                                .font(.caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .padding(.horizontal, 2)
+                        .card(radius: 18)
+                        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(platform.accountKind == nil ? "\(platform.displayName)，查看全部平台" : "\(platform.displayName)，登录账号")
+                }
+            }
+        }
+    }
+
+    private static let featuredPlatforms: [VideoPlatform] = [
+        .douyin, .kuaishou, .bilibili, .xiaohongshu, .youtube, .tiktok, .instagram, .twitter
+    ]
+
+    /// 链接框外的大按钮：能解析时提交，解析中点按取消，没内容时点按聚焦输入框
+    private var parseButton: some View {
+        Button {
+            if working {
+                cancelWork()
+            } else if canSubmit {
+                submit()
+            } else {
+                focused = true
+            }
+        } label: {
+            Text(working ? "正在解析…点按取消" : "立即解析")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PillButtonStyle(kind: .primary, height: 52))
+        .opacity(!working && !canSubmit ? 0.55 : 1)
+        .accessibilityLabel(working ? "正在解析，点按取消" : (canSubmit ? submitLabel : "立即解析，先粘贴链接"))
+    }
+
     // MARK: 输入框
 
     private var composer: some View {
@@ -227,7 +302,7 @@ struct ResolveView: View {
                 IconView(.link, size: 18)
                     .foregroundStyle(Color.ink3)
                     .frame(height: 34)
-                TextField("粘贴链接或口令", text: $input, axis: .vertical)
+                TextField("把分享链接粘贴到这里，自动识别平台", text: $input, axis: .vertical)
                     .lineLimit(1...4)
                     .font(.body)
                     .padding(.vertical, 6)
@@ -248,11 +323,19 @@ struct ResolveView: View {
         .padding(.leading, 14)
         .padding(.trailing, 7)
         .padding(.vertical, 7)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(
+            LinearGradient(colors: colorScheme == .dark
+                               ? [Color(hex: 0x0C2E2A), Color(hex: 0x0B2A3D)]
+                               : [Color(hex: 0xECFDF5), Color(hex: 0xE0F2FE)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .opacity(0.92),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(focused || canSubmit ? Color.ink3.opacity(0.6) : Color.hairline, lineWidth: 1)
+                .strokeBorder(Color(hex: 0x5EEAD4).opacity(focused || canSubmit ? 1 : 0.75),
+                              lineWidth: focused || canSubmit ? 1.5 : 1)
         }
+        .shadow(color: Color(hex: 0x5EEAD4).opacity(0.35), radius: 10, y: 4)
         .floatingShadow()
     }
 

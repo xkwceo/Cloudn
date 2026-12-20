@@ -60,9 +60,10 @@ struct AccountsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    profileCard
                     if app.accounts.accounts.isEmpty { loginIntro }
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel(title: "网盘", trailing: loggedInSummary)
+                        SectionLabel(title: "网盘账号", trailing: "全部 \(allDrives.count) 个 · \(loggedInSummary)")
                         // 辅助字号下一行一张，网盘名与容量不被截断
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
                                   spacing: 10) {
@@ -73,7 +74,7 @@ struct AccountsView: View {
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         let loggedVideos = videoKinds.filter(hasAccount).count
-                        SectionLabel(title: "视频平台", trailing: loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")
+                        SectionLabel(title: "视频平台账号", trailing: "全部 \(videoKinds.count) 个 · \(loggedVideos == 0 ? "未登录" : "已登录 \(loggedVideos) 个")")
                         VStack(spacing: 0) {
                             ForEach(shownVideos) { kind in
                                 videoRow(kind)
@@ -85,13 +86,13 @@ struct AccountsView: View {
                         .animation(.snappy, value: shownVideos)
                     }
                     VStack(spacing: 0) {
-                        NavigationLink { SettingsView() } label: { linkRow(.gear, "设置") }
+                        NavigationLink { SettingsView() } label: { linkRow(.sliders, "设置", palette: 0) }
                         RowDivider(leading: 52)
-                        Button { exporting = true } label: { linkRow(.share, "导出登录凭据（加密备份）") }
+                        Button { exporting = true } label: { linkRow(.share, "导出登录凭据（加密备份）", palette: 1) }
                             .disabled(app.accounts.accounts.isEmpty)
                             .opacity(app.accounts.accounts.isEmpty ? 0.4 : 1)
                         RowDivider(leading: 52)
-                        Button { importing = true } label: { linkRow(.save, "从备份导入") }
+                        Button { importing = true } label: { linkRow(.save, "从备份导入", palette: 3) }
                     }
                     .buttonStyle(.plain)
                     .card()
@@ -120,7 +121,7 @@ struct AccountsView: View {
             .toolbar {
                 // 平台多了列表很长：设置放到右上角，不用滑到底
                 ToolbarItem(placement: .primaryAction) {
-                    NavigationLink { SettingsView() } label: { IconView(.gear, size: 18).foregroundStyle(Color.ink) }
+                    NavigationLink { SettingsView() } label: { IconView(.sliders, size: 20).foregroundStyle(Color.ink) }
                         .accessibilityLabel("设置")
                 }
             }
@@ -326,9 +327,30 @@ struct AccountsView: View {
         .buttonStyle(.plain)
     }
 
-    private func linkRow(_ icon: Icon, _ title: String) -> some View {
+    /// 个人卡：新 logo + 支持平台数
+    private var profileCard: some View {
+        HStack(spacing: 14) {
+            Image("Logo")
+                .resizable()
+                .frame(width: 58, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Vortex").font(.title3.weight(.bold)).foregroundStyle(Color.ink)
+                Text("支持平台 \(VideoPlatform.allCases.count + SharePlatform.allCases.count)+ · 一站解析下载")
+                    .font(.caption).foregroundStyle(Color.ink2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 24)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func linkRow(_ icon: Icon, _ title: String, palette: Int = 0) -> some View {
         HStack(spacing: 12) {
-            IconView(icon, size: 19).foregroundStyle(Color.ink).frame(width: 26)
+            GradientIconTile(icon: icon, palette: palette, size: 34)
             Text(title).foregroundStyle(Color.ink)
             Spacer()
             IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)

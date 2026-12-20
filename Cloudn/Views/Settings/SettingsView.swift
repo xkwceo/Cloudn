@@ -91,8 +91,9 @@ struct SettingsView: View {
                         Button {
                             checkUpdate()
                         } label: {
-                            HStack {
-                                Text("检查更新")
+                            HStack(spacing: 12) {
+                                GradientIconTile(icon: .refresh, palette: 3, size: 30)
+                                Text("检查更新").foregroundStyle(Color.ink)
                                 Spacer()
                                 if checking { Spinner(size: 18) } else { Text("当前 \(AppModel.currentVersion)").font(.figures).foregroundStyle(Color.ink2) }
                             }
@@ -161,7 +162,14 @@ struct SettingsView: View {
                     }
 
                     Section {
-                        NavigationLink("关于 Vortex") { AboutView() }
+                        NavigationLink {
+                            AboutView()
+                        } label: {
+                            HStack(spacing: 12) {
+                                GradientIconTile(icon: .eye, palette: 5, size: 30)
+                                Text("关于 Vortex").foregroundStyle(Color.ink)
+                            }
+                        }
                     }
             }
             .listRowBackground(Color.surface)
@@ -330,7 +338,18 @@ struct UpdateSheet: View {
 
     /// 1.0.0 → 1.1.0，发布日期与安装包大小
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Image("Logo")
+                    .resizable()
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Vortex 新版").font(.headline).foregroundStyle(Color.ink)
+                    Text("版本 \(release.tag)").font(.caption).foregroundStyle(Color.ink2)
+                }
+            }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(AppModel.currentVersion).font(.cardTitle).foregroundStyle(Color.ink3)
                 IconView(.chevronRight, size: 14).foregroundStyle(Color.ink3)
@@ -403,7 +422,10 @@ struct AboutView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
                     Text("Vortex").font(.pageTitle).foregroundStyle(Color.ink)
-                    Text("版本 \(version)").font(.figures).foregroundStyle(Color.ink3)
+                    Text("版本 \(version)").font(.figures.weight(.semibold)).foregroundStyle(Color.clayInk)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(Color.surface, in: Capsule())
+                        .overlay { Capsule().strokeBorder(Color.hairline, lineWidth: 1) }
                     Text("粘贴分享链接，浏览并高速下载网盘文件与短视频。")
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
@@ -415,9 +437,17 @@ struct AboutView: View {
             }
             Group {
                 Section("能力") {
+                    HStack(spacing: 12) {
+                        GradientIconTile(icon: .cloud, palette: 0, size: 34)
+                        LabeledContent("支持平台 \(VideoPlatform.allCases.count + SharePlatform.allCases.count)+",
+                                       value: "视频 \(VideoPlatform.allCases.count) · 网盘 \(SharePlatform.allCases.count)")
+                    }
+                    HStack(spacing: 12) {
+                        GradientIconTile(icon: .download, palette: 1, size: 34)
+                        LabeledContent("下载", value: "多连接分片 · 断点续传 · m3u8 · 音视频合轨")
+                    }
                     LabeledContent("网盘", value: SharePlatform.allCases.filter(\.isResolvable).map(\.displayName).joined(separator: "、"))
                     LabeledContent("视频", value: VideoPlatform.allCases.map(\.displayName).joined(separator: "、"))
-                    LabeledContent("下载", value: "多连接分片 · 断点续传 · m3u8 · 音视频合轨")
                 }
                 Section {
                     Text("本应用为个人独立开发，仅供学习与技术交流。请只解析你有权访问的内容，并遵守各平台的服务条款与当地法律法规。")
@@ -456,7 +486,7 @@ struct PlatformIconStylePicker: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 18, height: 18)
-                                    .foregroundStyle(mark.isVideo ? Color.clayInk : Color.ink)
+                                    .foregroundStyle(mark.brandColor)
                             }
                         }
                         Spacer(minLength: 0)

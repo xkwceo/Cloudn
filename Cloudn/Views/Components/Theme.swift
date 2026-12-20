@@ -3,7 +3,7 @@ import CloudnKit
 import SwiftUI
 import UIKit
 
-// MARK: - 色彩：纸与陶土
+// MARK: - 色彩：青瓷玻璃
 
 /// 浅色 / 深色两套取值的动态颜色
 private func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -24,12 +24,17 @@ extension UIColor {
     }
 
     /// 正文墨色（给 UIKit 视图用，取值与 Color.ink 一致）
-    static let cloudnInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xEDEAE3) : UIColor(hex: 0x1F1E1B) }
+    static let cloudnInk = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xEDF7F2) : UIColor(hex: 0x17352E) }
 }
 
 extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255)
+    }
+
     /// 页面底色
-    static let paper = dynamic(0xEAF0FA, 0x0B1020)
+    static let paper = dynamic(0xDDEFE6, 0x0B1A1E)
     /// 卡片
     static let surface = dynamicAlpha(0xFFFFFF, 0.55, 0xFFFFFF, 0.08)
     /// 图标底、输入框底等弱填充
@@ -37,21 +42,24 @@ extension Color {
     /// 1pt 细线
     static let hairline = dynamicAlpha(0xFFFFFF, 0.70, 0xFFFFFF, 0.20)
     /// 卡片内分隔线（比外框更淡）
-    static let divider = dynamicAlpha(0x8A97B5, 0.22, 0xFFFFFF, 0.10)
+    static let divider = dynamicAlpha(0x5A756C, 0.22, 0xFFFFFF, 0.10)
     /// 进度条 / 进度环的底轨：比细线深一级，在卡片上看得出来；强调色进度对它仍有 3:1 以上
-    static let track = dynamicAlpha(0x8A97B5, 0.35, 0xFFFFFF, 0.18)
-    static let ink = dynamic(0x14213D, 0xF2F5FC)
-    static let ink2 = dynamic(0x4A5878, 0xB9C4DE)
+    static let track = dynamicAlpha(0x5A756C, 0.35, 0xFFFFFF, 0.18)
+    static let ink = dynamic(0x17352E, 0xEDF7F2)
+    static let ink2 = dynamic(0x3D5A52, 0xB7D2C8)
     /// 三级文字：对纸色、卡片底的对比度在两种外观下都不低于 4.5:1
-    static let ink3 = dynamic(0x5B6B8C, 0x93A3C4)
-    /// 视频平台图标底（陶土浅）
+    static let ink3 = dynamic(0x527068, 0x8FB0A4)
+    /// 平台图标底（玻璃白）与强调青
     static let claySoft = dynamicAlpha(0xFFFFFF, 0.45, 0xFFFFFF, 0.09)
-    static let clayInk = dynamic(0x8E3F22, 0xF0A383)
+    static let clayInk = dynamic(0x0D7A6E, 0x5EEAD4)
+    /// 主按钮渐变（青绿 → 蓝）
+    static let brandGradient = LinearGradient(colors: [Color(hex: 0x0D9488), Color(hex: 0x0284C7)],
+                                              startPoint: .leading, endPoint: .trailing)
     /// 滑动操作按钮的底色：系统在上面画白字，深浅色下都要够深（clayInk / ink2 在深色下偏浅，白字看不清）
-    static let swipeDestructive = dynamic(0x8E3F22, 0x9A4A2A)
+    static let swipeDestructive = dynamic(0xC2410C, 0x9A4A2A)
     static let swipeNeutral = dynamic(0x66625A, 0x5A554C)
     static let swipePositive = dynamic(0x3F7D52, 0x3E7350)
-    static let success = dynamic(0x3F7D52, 0x7FB38E)
+    static let success = dynamic(0x16A34A, 0x4ADE80)
 }
 
 // MARK: - 字体
@@ -90,7 +98,7 @@ enum Typeface {
 enum Icon: String {
     case link, arrowUp = "arrow-up", plus, paste, download, folder, file, video, image, music, archive, doc, text, cloud, star
     case save, user, gear, search, clock, check, checkCircle = "check-circle", chevronRight = "chevron-right", pause, play
-    case close, trash, lock, refresh, pencil, folderPlus = "folder-plus", move, share, eye, warning, filter, branch, tag, more, magnet
+    case close, trash, lock, refresh, pencil, folderPlus = "folder-plus", move, share, eye, warning, filter, branch, tag, more, magnet, sliders
 }
 
 extension Image {
@@ -131,6 +139,40 @@ struct PlatformMark: Equatable {
 
     /// 线性在 Platforms/p.*，实心在 PlatformsSolid/ps.*
     func asset(_ style: PlatformIconStyle) -> String { (style == .solid ? "ps." : "p.") + name }
+
+    /// 品牌色（实心 logo 前景）；没登记的平台用青瓷青
+    var brandColor: Color {
+        switch name {
+        case "douyin", "tiktok", "twitter", "threads": return dynamic(0x161823, 0xF2F5F4)
+        case "kuaishou": return Color(hex: 0xFF4906)
+        case "bilibili": return Color(hex: 0xFB7299)
+        case "xiaohongshu": return Color(hex: 0xFF2442)
+        case "youtube": return Color(hex: 0xFF0033)
+        case "instagram": return Color(hex: 0xD62976)
+        case "weibo": return Color(hex: 0xE6162D)
+        case "zhihu": return Color(hex: 0x0066FF)
+        case "pixiv": return Color(hex: 0x0096FA)
+        case "reddit": return Color(hex: 0xFF4500)
+        case "facebook": return Color(hex: 0x1877F2)
+        case "twitch": return Color(hex: 0x9146FF)
+        case "pinterest": return Color(hex: 0xE60023)
+        case "quark": return Color(hex: 0x2563EB)
+        case "baidu": return Color(hex: 0x306EFF)
+        case "aliyun": return Color(hex: 0x6366F1)
+        case "xunlei": return Color(hex: 0x3B82F6)
+        case "uc": return Color(hex: 0xF97316)
+        case "pan123": return Color(hex: 0x0EA5E9)
+        case "pan115": return dynamic(0x334155, 0xCBD5E1)
+        case "onedrive": return Color(hex: 0x0284C7)
+        case "gdrive": return Color(hex: 0x16A34A)
+        case "dropbox": return Color(hex: 0x0061FF)
+        case "pikpak": return Color(hex: 0x7C3AED)
+        case "cloud189": return Color(hex: 0xDC2626)
+        case "c139": return Color(hex: 0x0891B2)
+        case "github": return dynamic(0x1F2328, 0xF2F5F4)
+        default: return Color(hex: 0x0F766E)
+        }
+    }
 }
 
 /// 平台图标方块
@@ -139,7 +181,7 @@ struct PlatformTile: View {
     var size: CGFloat = 36
     var dimmed = false
     var badge = false
-    @AppStorage(PlatformIconStyle.key) private var style: PlatformIconStyle = .line
+    @AppStorage(PlatformIconStyle.key) private var style: PlatformIconStyle = .solid
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
@@ -152,7 +194,8 @@ struct PlatformTile: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: size * (style == .solid ? 0.54 : 0.58), height: size * (style == .solid ? 0.54 : 0.58))
-                    .foregroundStyle(mark.isVideo ? Color.clayInk : (dimmed ? Color.ink3 : Color.ink))
+                    .foregroundStyle(mark.brandColor)
+                    .opacity(dimmed ? 0.55 : 1)
             }
             .overlay(alignment: .bottomTrailing) {
                 if badge {
@@ -172,10 +215,11 @@ struct PlatformTile: View {
 struct PlatformGlyph: View {
     let mark: PlatformMark
     var size: CGFloat = 14
-    @AppStorage(PlatformIconStyle.key) private var style: PlatformIconStyle = .line
+    @AppStorage(PlatformIconStyle.key) private var style: PlatformIconStyle = .solid
 
     var body: some View {
-        Image(mark.asset(style)).resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+        Image(mark.asset(style)).resizable().scaledToFit().frame(width: size, height: size)
+            .foregroundStyle(mark.brandColor).accessibilityHidden(true)
     }
 }
 
@@ -204,7 +248,7 @@ extension View {
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1)
             }
-            .shadow(color: Color(red: 0.25, green: 0.35, blue: 0.65).opacity(0.14), radius: 16, y: 8)
+            .shadow(color: Color(hex: 0x468273).opacity(0.18), radius: 16, y: 8)
     }
 
     /// List / Form 放到纸色底上
@@ -339,7 +383,7 @@ struct PillButtonStyle: ButtonStyle {
             .font(.body.weight(kind == .secondary ? .medium : .semibold))
             .padding(.horizontal, 20)
             .frame(minHeight: height)
-            .modifier(OnAccentForeground(fallback: kind == .secondary ? Color.ink : (kind == .dark ? Color.paper : nil)))
+            .modifier(OnAccentForeground(fallback: kind == .secondary ? Color.ink : (kind == .dark ? Color.paper : Color.white)))
             .background(background, in: Capsule())
             .overlay { if kind == .secondary { Capsule().strokeBorder(Color.hairline, lineWidth: 1) } }
             // 矮胶囊（30pt 的「登录」等）点按区域补到 44pt
@@ -352,7 +396,7 @@ struct PillButtonStyle: ButtonStyle {
 
     private var background: AnyShapeStyle {
         switch kind {
-        case .primary: return AnyShapeStyle(.tint)
+        case .primary: return AnyShapeStyle(Color.brandGradient)
         case .secondary: return AnyShapeStyle(.ultraThinMaterial)
         case .dark: return AnyShapeStyle(Color.ink)
         }
@@ -488,8 +532,8 @@ struct FilterChip: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .frame(minHeight: 32)
-                .foregroundStyle(selected ? Color.paper : Color.ink)
-                .background(selected ? AnyShapeStyle(Color.ink) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                .foregroundStyle(selected ? Color.white : Color.ink)
+                .background(selected ? AnyShapeStyle(Color.brandGradient) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
                 .overlay { if !selected { Capsule().strokeBorder(Color.hairline, lineWidth: 1) } }
                 .expandedHitArea(6)
         }
@@ -586,7 +630,45 @@ struct ProgressRing: View {
 }
 
 
-/// 玻璃拟态全局背景：蓝粉青渐变 + 柔光色晕，毛玻璃卡片透出底色
+/// 设置 / 关于行图标：彩色渐变底 + 白色线条图标（2 号定版）
+struct GradientIconTile: View {
+    let icon: Icon
+    var palette: Int = 0
+    var size: CGFloat = 36
+
+    private static let palettes: [(UInt32, UInt32)] = [
+        (0x14B8A6, 0x38BDF8), (0x8B5CF6, 0xEC4899), (0xF59E0B, 0xF97316),
+        (0x22C55E, 0x14B8A6), (0x3B82F6, 0x6366F1), (0x64748B, 0x334155)
+    ]
+
+    var body: some View {
+        let pair = Self.palettes[abs(palette) % Self.palettes.count]
+        RoundedRectangle(cornerRadius: size * 0.33, style: .continuous)
+            .fill(LinearGradient(colors: [Color(hex: pair.0), Color(hex: pair.1)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: size, height: size)
+            .overlay { IconView(icon, size: size * 0.56).foregroundStyle(Color.white) }
+            .shadow(color: Color(hex: pair.0).opacity(0.35), radius: 6, y: 3)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 底部栏玻璃拟态：毛玻璃 + 半透明白，选中色走强调色（青瓷青）
+enum TabBarStyle {
+    static func apply() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterial)
+        appearance.backgroundColor = UIColor { $0.userInterfaceStyle == .dark
+            ? UIColor(hex: 0x0E2A33, alpha: 0.55) : UIColor(white: 1, alpha: 0.45) }
+        appearance.shadowColor = UIColor { $0.userInterfaceStyle == .dark
+            ? UIColor(white: 1, alpha: 0.15) : UIColor(white: 1, alpha: 0.7) }
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
+    }
+}
+
+/// 玻璃拟态全局背景：青瓷粉蓝渐变 + 柔光色晕，毛玻璃卡片透出底色
 struct GlassBackground: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -594,16 +676,16 @@ struct GlassBackground: View {
         ZStack {
             LinearGradient(
                 colors: scheme == .dark
-                    ? [Color(red: 0.04, green: 0.06, blue: 0.14), Color(red: 0.10, green: 0.08, blue: 0.22), Color(red: 0.03, green: 0.12, blue: 0.18)]
-                    : [Color(red: 0.87, green: 0.92, blue: 1.00), Color(red: 0.93, green: 0.89, blue: 1.00), Color(red: 0.85, green: 0.96, blue: 0.94)],
+                    ? [Color(hex: 0x0B1A1E), Color(hex: 0x0E2A33), Color(hex: 0x1E1B33)]
+                    : [Color(hex: 0xCDEEE2), Color(hex: 0xDBEFFB), Color(hex: 0xFBDCE8)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle().fill(Color.blue.opacity(scheme == .dark ? 0.35 : 0.30))
+            Circle().fill(Color(hex: 0x5EEAD4).opacity(scheme == .dark ? 0.30 : 0.55))
                 .frame(width: 320, height: 320).blur(radius: 90)
                 .offset(x: -140, y: -260)
-            Circle().fill(Color.pink.opacity(scheme == .dark ? 0.28 : 0.26))
+            Circle().fill(Color(hex: 0xF9A8D4).opacity(scheme == .dark ? 0.24 : 0.45))
                 .frame(width: 300, height: 300).blur(radius: 100)
                 .offset(x: 160, y: -60)
-            Circle().fill(Color.teal.opacity(scheme == .dark ? 0.26 : 0.24))
+            Circle().fill(Color(hex: 0x93C5FD).opacity(scheme == .dark ? 0.24 : 0.45))
                 .frame(width: 340, height: 340).blur(radius: 110)
                 .offset(x: -60, y: 300)
         }
