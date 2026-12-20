@@ -24,7 +24,7 @@ struct DownloadsView: View {
     @State private var fileFacts = FileFactsCache()
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "全部", active = "进行中", done = "已完成", failed = "失败"
+        case all = "全部", active = "下载中", done = "已完成", failed = "失败"
         var id: String { rawValue }
     }
 
@@ -71,7 +71,7 @@ struct DownloadsView: View {
             if selecting {
                 SelectMark(on: on).transition(.move(edge: .leading).combined(with: .opacity))
             }
-            DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save)
+            DownloadRow(item: item, refreshing: refreshing.contains(item.id), showsControl: !selecting, save: save, open: { primaryAction(item) })
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -194,9 +194,9 @@ struct DownloadsView: View {
     var body: some View {
         NavigationStack {
             List {
+                SummaryCard(items: app.downloads.items, sampler: speed)
+                    .plainListRow(top: 4, bottom: 6)
                 if !app.downloads.items.isEmpty {
-                    SummaryCard(items: app.downloads.items, sampler: speed)
-                        .plainListRow(top: 4, bottom: 6)
                     filterChips
                         .plainListRow(top: 4, bottom: 8)
                 }
@@ -357,35 +357,47 @@ struct DownloadsView: View {
         }
     }
 
+    /// 分段切换：全部 / 下载中 / 已完成（有失败任务时多一段）
     private var filterChips: some View {
         let all = app.downloads.items
-        var completed = 0
-        var failed = 0
-        for item in all {
-            if item.status == .completed { completed += 1 }
-            else if item.status == .failed { failed += 1 }
-        }
+        let completed = all.filter { $0.status == .completed }.count
+        let failed = all.filter { $0.status == .failed }.count
         let active = all.count - completed
-        // 大字号下三个胶囊放不下一行：可以横向滑动，文字不截断
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterChip(title: "全部 \(all.count)", selected: filter == .all) { filter = .all }
-                FilterChip(title: "进行中 \(active)", selected: filter == .active) { filter = .active }
-                FilterChip(title: "已完成 \(completed)", selected: filter == .done) { filter = .done }
-                // 有失败的才出现：失败多了不用在「进行中」里翻
-                if failed > 0 || filter == .failed {
-                    FilterChip(title: "失败 \(failed)", selected: filter == .failed) { filter = .failed }
-                }
+        return HStack(spacing: 6) {
+            segment("全部", count: all.count, value: .all)
+            segment("下载中", count: active, value: .active)
+            segment("已完成", count: completed, value: .done)
+            if failed > 0 || filter == .failed {
+                segment("失败", count: failed, value: .failed)
             }
         }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .padding(5)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
         .sensoryFeedback(.selection, trigger: filter)
+    }
+
+    private func segment(_ title: String, count: Int, value: Filter) -> some View {
+        Button { withAnimation(.snappy(duration: 0.25)) { filter = value } } label: {
+            Text(count > 0 ? "\(title) \(count)" : title)
+                .font(.subheadline.weight(filter == value ? .bold : .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(filter == value ? Color.white : Color.ink2)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(filter == value ? AnyShapeStyle(Color.brandGradient) : AnyShapeStyle(Color.clear),
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(filter == value ? .isSelected : [])
     }
 
     private var emptyTitle: String {
         switch filter {
         case .all: return "还没有下载"
-        case .active: return "没有进行中的任务"
+        case .active: return "没有下载中的任务"
         case .done: return "还没有完成的任务"
         case .failed: return "没有失败的任务"
         }
@@ -594,7 +606,7 @@ final class SpeedSampler {
     }
 }
 
-/// 顶部汇总：总速度、预计剩余时间、速度曲线、总进度
+/// 顶部汇总卡（效果图）：进度环百分比 + 任务数 + 总速度；无任务显示空状态，不编假数据
 private struct SummaryCard: View {
     let items: [DownloadItem]
     let sampler: SpeedSampler
@@ -605,79 +617,46 @@ private struct SummaryCard: View {
         let total = active.reduce(Int64(0)) { $0 + max(0, $1.totalBytes) }
         let received = active.reduce(Int64(0)) { $0 + $1.receivedBytes }
         let done = items.filter { $0.status == .completed }
-        VStack(alignment: .leading, spacing: 12) {
-            if active.isEmpty {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(items.contains { $0.status == .failed } ? "有任务未完成" : "全部完成")
-                        .font(.cardTitle)
-                        .foregroundStyle(Color.ink)
-                    Spacer()
-                    Text("\(done.count) 个 · \(ByteFormat.string(done.reduce(Int64(0)) { $0 + max(0, $1.totalBytes) }))")
-                        .font(.figures)
-                        .foregroundStyle(Color.ink2)
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(ByteFormat.speed(speed))
-                        .font(.serif(26, relativeTo: .title))
-                        .foregroundStyle(Color.ink)
-                        .contentTransition(.numericText())
-                        .animation(.snappy, value: speed)
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        let eta = speed > 0 && total > received ? Humanize.eta(Double(total - received) / speed) : ""
-                        Text(eta.isEmpty ? "\(active.count) 个进行中" : eta).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
-                        if !eta.isEmpty { Text("\(active.count) 个进行中").font(.caption).foregroundStyle(Color.ink3) }
-                    }
-                }
-                Sparkline(values: sampler.samples)
-                    .frame(height: 40)
-                if total > 0 {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ProgressLine(value: Double(received) / Double(total))
-                        Text("\(ByteFormat.string(received)) / \(ByteFormat.string(total))").font(.figuresSmall).foregroundStyle(Color.ink3)
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .card()
-    }
-}
-
-/// 速度曲线：最近几十秒的总速度，填充一层淡色
-private struct Sparkline: View {
-    let values: [Double]
-
-    var body: some View {
-        GeometryReader { geo in
-            let peak = max(values.max() ?? 0, 1)
-            let points = values.enumerated().map { index, v in
-                CGPoint(x: values.count > 1 ? geo.size.width * CGFloat(index) / CGFloat(values.count - 1) : geo.size.width,
-                        y: geo.size.height * (1 - CGFloat(v / peak) * 0.9))
-            }
+        let fraction = total > 0 ? min(1, Double(received) / Double(total)) : (active.isEmpty && !done.isEmpty ? 1 : 0)
+        HStack(spacing: 16) {
             ZStack {
-                if points.count > 1 {
-                    Path { p in
-                        p.move(to: CGPoint(x: points[0].x, y: geo.size.height))
-                        points.forEach { p.addLine(to: $0) }
-                        p.addLine(to: CGPoint(x: points[points.count - 1].x, y: geo.size.height))
-                        p.closeSubpath()
-                    }
-                    .fill(.tint.opacity(0.10))
-                    Path { p in p.addLines(points) }
-                        .stroke(.tint, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                Circle().stroke(Color.track, lineWidth: 9)
+                Circle()
+                    .trim(from: 0, to: max(0.001, fraction))
+                    .stroke(Color.brandGradient, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeOut(duration: 0.4), value: fraction)
+                Text(items.isEmpty ? "—" : "\(Int(fraction * 100))%")
+                    .font(.headline.weight(.bold)).foregroundStyle(Color(hex: 0x0D9488))
+                    .contentTransition(.numericText())
+            }
+            .frame(width: 84, height: 84)
+            VStack(alignment: .leading, spacing: 4) {
+                if items.isEmpty {
+                    Text("还没有下载任务").font(.headline).foregroundStyle(Color.ink)
+                    Text("在「解析」页粘贴链接即可开始").font(.caption).foregroundStyle(Color.ink2)
+                } else if active.isEmpty {
+                    Text(items.contains { $0.status == .failed } ? "有任务未完成" : "全部完成")
+                        .font(.headline).foregroundStyle(Color.ink)
+                    Text("已完成 \(done.count) 个 · \(ByteFormat.string(done.reduce(Int64(0)) { $0 + max(0, $1.totalBytes) }))")
+                        .font(.caption).foregroundStyle(Color.ink2)
                 } else {
-                    Path { p in
-                        p.move(to: CGPoint(x: 0, y: geo.size.height - 1))
-                        p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height - 1))
+                    Text("\(active.count) 个任务下载中").font(.headline).foregroundStyle(Color.ink)
+                    Text("总速度 \(ByteFormat.speed(speed))").font(.caption).foregroundStyle(Color.ink2)
+                        .contentTransition(.numericText()).animation(.snappy, value: speed)
+                    let eta = speed > 0 && total > received ? Humanize.eta(Double(total - received) / speed) : ""
+                    if !eta.isEmpty { Text(eta).font(.caption).foregroundStyle(Color.ink3) }
+                    if total > 0 {
+                        Text("\(ByteFormat.string(received)) / \(ByteFormat.string(total))")
+                            .font(.figuresSmall).foregroundStyle(Color.ink3)
                     }
-                    .stroke(Color.hairline, style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
                 }
             }
-            .animation(.easeOut(duration: 0.6), value: values)
+            Spacer(minLength: 0)
         }
-        .accessibilityHidden(true)
+        .padding(18)
+        .card(radius: 24)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -743,11 +722,16 @@ struct DownloadRow: View {
     var refreshing = false
     var showsControl = true
     var save: Save?
+    var open: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
-            FileIcon(name: item.displayName, isDirectory: isFolder)
+            if let mark = PlatformMark.fromSource(item.request.source) {
+                PlatformTile(mark: mark, size: 44)
+            } else {
+                FileIcon(name: item.displayName, isDirectory: isFolder, size: 44)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 Text(item.displayName)
                     .lineLimit(2)
@@ -789,22 +773,20 @@ struct DownloadRow: View {
                 }
             }
             if showsControl {
-                if let save {
-                    // 下载完成后最常做的一步放在行尾，不用长按找菜单
-                    Button(action: save.action) {
-                        HStack(spacing: 4) {
-                            IconView(save.toPhotos ? .image : .folder, size: 14)
-                            Text("保存")
+                if item.status == .completed, let open {
+                    Button(action: open) {
+                        HStack(spacing: 2) {
+                            Text("打开")
+                            IconView(.chevronRight, size: 11)
                         }
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 32)
-                        .overlay { Capsule().strokeBorder(Color.hairline, lineWidth: 1) }
-                        .expandedHitArea(6)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Color(hex: 0x0D9488))
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(save.label)
+                    .accessibilityLabel("打开 \(item.displayName)")
                 } else {
                     DownloadStateControl(item: item, busy: refreshing || item.status == .merging) {}
                 }

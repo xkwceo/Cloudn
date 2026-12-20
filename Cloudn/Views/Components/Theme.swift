@@ -65,13 +65,13 @@ extension Color {
 // MARK: - 字体
 
 extension Font {
-    /// 衬线标题（内置思源宋体子集，跟随动态字号）
+    /// 大标题：系统粗黑体（定版效果图），跟随动态字号
     static func serif(_ size: CGFloat, relativeTo style: Font.TextStyle = .title2) -> Font {
-        .custom(Typeface.serifName, size: size, relativeTo: style)
+        .system(size: size, weight: .bold, design: .default)
     }
 
-    static let pageTitle = Font.serif(30, relativeTo: .largeTitle)
-    static let cardTitle = Font.serif(19, relativeTo: .title3)
+    static let pageTitle = Font.system(size: 29, weight: .bold)
+    static let cardTitle = Font.system(size: 17, weight: .semibold)
     /// 链接、提取码、直链、哈希、分支名这类「原样照抄」的字符串。数字不用它：等宽字体排中文字距很松
     static let mono = Font.system(.footnote, design: .monospaced)
     static let monoSmall = Font.system(.caption, design: .monospaced)
@@ -83,13 +83,11 @@ extension Font {
 enum Typeface {
     static let serifName = "NotoSerifSC-SemiBold"
 
-    /// 导航栏标题也用衬线
+    /// 导航栏标题用系统粗黑体，与页面大标题一致
     static func applyNavigationBarFonts() {
-        guard let large = UIFont(name: serifName, size: 30), let inline = UIFont(name: serifName, size: 17) else { return }
-        let metrics = UIFontMetrics(forTextStyle: .largeTitle)
         let bar = UINavigationBar.appearance()
-        bar.largeTitleTextAttributes = [.font: metrics.scaledFont(for: large)]
-        bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
+        bar.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 29, weight: .bold)]
+        bar.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
     }
 }
 
@@ -135,6 +133,15 @@ struct PlatformMark: Equatable {
 
     static func account(_ kind: AccountKind) -> PlatformMark {
         PlatformMark(name: kind.rawValue, isVideo: !kind.isDrive)
+    }
+
+    /// 下载任务的来源文字（平台显示名）→ 平台标识，下载行显示真实 logo 用
+    static func fromSource(_ source: String) -> PlatformMark? {
+        if source == "GitHub" { return .github }
+        if source == "磁力链接" { return .magnet }
+        if let v = VideoPlatform.allCases.first(where: { $0.displayName == source }) { return .video(v) }
+        if let d = SharePlatform.allCases.first(where: { $0.displayName == source }) { return .share(d) }
+        return nil
     }
 
     /// 线性在 Platforms/p.*，实心在 PlatformsSolid/ps.*

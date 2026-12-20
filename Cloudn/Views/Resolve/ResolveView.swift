@@ -90,10 +90,11 @@ struct ResolveView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 18) {
                     headerSection
+                    composerBlock
                     platformSection
-                    if isFirstRun { firstRunCard }
+                    if !activeDownloads.isEmpty { downloadingSection }
                     if !app.batchJobs.isEmpty { batchSection }
                     if !app.bookmarks.bookmarks.isEmpty { bookmarkSection }
                     if !app.bookmarks.history.isEmpty { historySection }
@@ -107,26 +108,11 @@ struct ResolveView: View {
             .scrollDismissesKeyboard(.immediately)
             // 点空白处收起键盘
             .simultaneousGesture(TapGesture().onEnded { focused = false })
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    if showsClipboardCard {
-                        clipboardCard.transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    composer
-                    parseButton
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-                .readableWidth()
-                .bottomBarBackdrop()
-                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: clipboardOffer)
-                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: detectionKey)
-            }
             .background(GlassBackground())
-            // 输入框浮在底部：提示出现在它上方
             .liftsToast()
-            .navigationTitle("解析")
+            // 顶部已有 Vortex 大标题，导航栏不再叠一个「解析」
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $shareModel) { ShareBrowserView(model: $0) }
             // 离开分享页（返回或换了一个分享）：清掉预览 / 复制直链留下的临时转存
             .onChange(of: shareModel) { old, new in
@@ -252,7 +238,7 @@ struct ResolveView: View {
                         VStack(spacing: 6) {
                             PlatformGlyph(mark: .video(platform), size: 30)
                                 .frame(height: 36)
-                            Text(platform.displayName)
+                            Text(platform == .twitter ? "X" : platform.displayName)
                                 .font(.caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity)
@@ -271,6 +257,79 @@ struct ResolveView: View {
     private static let featuredPlatforms: [VideoPlatform] = [
         .douyin, .kuaishou, .bilibili, .xiaohongshu, .youtube, .tiktok, .instagram, .twitter
     ]
+
+    /// 链接框 + 框外大按钮（效果图顺序：标题 → 链接框 → 立即解析）
+    private var composerBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if showsClipboardCard {
+                clipboardCard.transition(.move(edge: .top).combined(with: .opacity))
+            }
+            composer
+            parseButton
+            if isFirstRun {
+                Text("在其他 App 里点「分享」→ Vortex 也能直接打开")
+                    .font(.caption).foregroundStyle(Color.ink3)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: clipboardOffer)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: detectionKey)
+    }
+
+    private var activeDownloads: [DownloadItem] {
+        app.downloads.items.filter { $0.status.isActive || $0.status == .paused }
+    }
+
+    /// 正在下载（效果图行：平台方块 + 名称 + 百分比/速度 + 进度条 + 暂停钮）
+    private var downloadingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel(title: "正在下载")
+                Button("全部") { app.selectedTab = .downloads }
+                    .font(.subheadline).buttonStyle(TextLinkButtonStyle())
+            }
+            VStack(spacing: 10) {
+                ForEach(Array(activeDownloads.prefix(2))) { item in
+                    HStack(spacing: 12) {
+                        if let mark = PlatformMark.fromSource(item.request.source) {
+                            PlatformTile(mark: mark, size: 40)
+                        } else {
+                            FileIcon(name: item.displayName, isDirectory: false)
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(item.displayName).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.ink).lineLimit(1).truncationMode(.middle)
+                            Text(downloadDetail(item)).font(.caption).foregroundStyle(Color.ink2).lineLimit(1)
+                            ProgressLine(value: item.fraction)
+                        }
+                        Button {
+                            if item.status.isActive { app.downloads.pause(item) } else { app.downloads.resume(item) }
+                        } label: {
+                            IconView(item.status.isActive ? .pause : .play, size: 15)
+                                .frame(width: 36, height: 36)
+                                .background(Color.surface, in: Circle())
+                                .overlay { Circle().strokeBorder(Color.hairline, lineWidth: 1) }
+                                .foregroundStyle(Color.ink)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.status.isActive ? "暂停下载" : "继续下载")
+                    }
+                    .padding(14)
+                    .card(radius: 20)
+                }
+            }
+        }
+    }
+
+    private func downloadDetail(_ item: DownloadItem) -> String {
+        var parts: [String] = []
+        if let fraction = item.fraction { parts.append("\(Int(fraction * 100))%") }
+        if item.status == .running { parts.append(ByteFormat.speed(item.speed)) }
+        else if item.status == .paused { parts.append("已暂停") }
+        else if item.status == .queued { parts.append("排队中") }
+        if item.totalBytes > 0 { parts.append(ByteFormat.string(item.totalBytes)) }
+        return parts.joined(separator: " · ")
+    }
 
     /// 链接框外的大按钮：能解析时提交，解析中点按取消，没内容时点按聚焦输入框
     private var parseButton: some View {
@@ -298,7 +357,7 @@ struct ResolveView: View {
             if !trimmed.isEmpty {
                 detectionRow.transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 IconView(.link, size: 18)
                     .foregroundStyle(Color.ink3)
                     .frame(height: 34)
@@ -317,12 +376,15 @@ struct ResolveView: View {
                         // 只有链接本身变了才清掉手改的提取码
                         if old.filter({ $0 != "\n" }) != new.filter({ $0 != "\n" }) { pwd = "" }
                     }
+            }
+            // 粘贴 / 更多来源 / 清空等控件单独一行，提示文字整行显示不截断
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
                 trailingControl
             }
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 7)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .background(
             LinearGradient(colors: colorScheme == .dark
                                ? [Color(hex: 0x0C2E2A), Color(hex: 0x0B2A3D)]
@@ -550,28 +612,6 @@ struct ResolveView: View {
         app.batchJobs.isEmpty && app.bookmarks.bookmarks.isEmpty && app.bookmarks.history.isEmpty
     }
 
-    /// 首次打开：告诉用户第一步做什么（下方输入框旁就是「粘贴」）
-    private var firstRunCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("粘贴一个链接").font(.cardTitle).foregroundStyle(Color.ink)
-            Text("网盘分享、短视频、网页视频、GitHub 或磁力链接都可以。复制后点下方的「粘贴」，Vortex 会自动识别并解析。")
-                .font(.subheadline)
-                .foregroundStyle(Color.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                IconView(.share, size: 14).foregroundStyle(Color.ink3)
-                Text("在其他 App 里点「分享」→ Vortex 也能直接打开")
-                    .font(.footnote)
-                    .foregroundStyle(Color.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-        .accessibilityElement(children: .combine)
-    }
-
     // MARK: 剪贴板
 
     private var showsClipboardCard: Bool { clipboardOffer && trimmed.isEmpty && app.settings.clipboardHint }
@@ -708,7 +748,7 @@ struct ResolveView: View {
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                SectionLabel(title: "最近")
+                SectionLabel(title: "最近解析")
                 Button("清空") { confirmClearHistory = true }
                     .font(.subheadline)
                     .buttonStyle(TextLinkButtonStyle())
@@ -781,30 +821,6 @@ struct ResolveView: View {
         if shareCache.count > 500 { shareCache.removeAll() }
         shareCache[text] = share
         return share
-    }
-
-    private func glyphRows(_ marks: [PlatformMark], prefix: String) -> some View {
-        ForEach(Array(stride(from: 0, to: marks.count, by: 10)), id: \.self) { start in
-            HStack(spacing: 10) {
-                ForEach(start..<min(start + 10, marks.count), id: \.self) { PlatformGlyph(mark: marks[$0], size: 15) }
-            }
-            .id("\(prefix)\(start)")
-        }
-    }
-
-    /// 支持的平台：一排图标，不写长段文字
-    private var supportFooter: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 网盘一组、视频平台一组，都按每行 10 个排：各行列对齐，窄屏也不溢出
-            glyphRows(SharePlatform.allCases.map(PlatformMark.share), prefix: "s")
-            glyphRows(VideoPlatform.allCases.map(PlatformMark.video) + [.github], prefix: "v")
-            Text("以及任意 http(s) 下载直链与 m3u8").font(.caption)
-        }
-        .foregroundStyle(Color.ink3)
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("支持 \(SharePlatform.allCases.count) 个网盘、\(VideoPlatform.allCases.count) 个视频平台、GitHub 与下载直链")
     }
 
     // MARK: 动作
