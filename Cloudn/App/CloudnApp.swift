@@ -105,13 +105,13 @@ struct NoticeSheet: View {
     var body: some View {
         // 内容放进滚动视图：大字号、横屏或小屏上也能滚到底；「我已了解」固定在底部，始终点得到
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(spacing: 24) {
                 Image("Logo")
                     .resizable()
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
-                    .padding(.top, 48)
+                    .frame(width: 96, height: 96)
+                    .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+                    .shadow(color: Color(hex: 0x0284C7).opacity(0.3), radius: 18, y: 8)
+                    .padding(.top, 36)
                 Text("使用前请了解")
                     .font(.pageTitle)
                     .foregroundStyle(Color.ink)
@@ -124,7 +124,7 @@ struct NoticeSheet: View {
                 }
                 .card()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
             .readableWidth()

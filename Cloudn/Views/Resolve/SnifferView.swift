@@ -80,6 +80,23 @@ struct SnifferView: View {
         NavigationStack {
             SnifferWebView(browser: browser)
                 .ignoresSafeArea(edges: .bottom)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    HStack(spacing: 9) {
+                        IconView(.search, size: 16).foregroundStyle(Color(hex: 0x0D9488))
+                        Text(browser.currentURL.isEmpty ? "在网页里播放视频，自动抓取" : browser.currentURL)
+                            .font(.footnote).foregroundStyle(Color.ink2)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        if browser.loading { Spinner(size: 14) }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(GlassBackground())
+                }
                 .overlay { if let error = browser.loadError { loadErrorCard(error) } }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: 0) {
@@ -87,7 +104,7 @@ struct SnifferView: View {
                         bottomBar
                     }
                 }
-                .navigationTitle(browser.title.isEmpty ? "网页嗅探" : browser.title)
+                .navigationTitle("网页嗅探")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -278,7 +295,7 @@ struct SnifferView: View {
             Button { browser.showingList = true } label: {
                 HStack(spacing: 6) {
                     if browser.loading { Spinner(size: 14) }
-                    Text(browser.medias.isEmpty ? (browser.loading ? "正在查找视频…" : "播放后自动抓取") : "发现 \(browser.medias.count) 个媒体")
+                    Text(browser.medias.isEmpty ? (browser.loading ? "正在查找视频…" : "播放后自动抓取") : "已抓取到 \(browser.medias.count) 个视频")
                 }
             }
             .buttonStyle(PillButtonStyle(kind: browser.medias.isEmpty ? .secondary : .primary, height: 36))

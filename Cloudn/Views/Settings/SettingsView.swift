@@ -372,12 +372,21 @@ struct UpdateSheet: View {
             .paperList()
             .safeAreaInset(edge: .bottom) {
                 if !release.ipaURL.isEmpty {
-                    Button(action: downloadFromGitHub) {
-                        Label(release.ipaSize > 0 ? "下载更新 · \(ByteFormat.string(release.ipaSize))" : "下载更新", glyph: .download)
-                            .frame(maxWidth: .infinity)
+                    VStack(spacing: 8) {
+                        Button(action: downloadFromGitHub) {
+                            Label(release.ipaSize > 0 ? "下载更新 · \(ByteFormat.string(release.ipaSize))" : "下载更新", glyph: .download)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PillButtonStyle(kind: .primary, height: 50))
+                        .floatingShadow()
+                        HStack(spacing: 10) {
+                            installMenu
+                                .frame(maxWidth: .infinity)
+                                .buttonStyle(PillButtonStyle(kind: .secondary, height: 42))
+                            Button { dismiss() } label: { Text("以后再说").frame(maxWidth: .infinity) }
+                                .buttonStyle(PillButtonStyle(kind: .secondary, height: 42))
+                        }
                     }
-                    .buttonStyle(PillButtonStyle(kind: .primary, height: 50))
-                    .floatingShadow()
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 8)
@@ -394,22 +403,17 @@ struct UpdateSheet: View {
 
     /// 1.0.0 → 1.1.0，发布日期与安装包大小
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image("Logo")
-                    .resizable()
-                    .frame(width: 52, height: 52)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Vortex 新版").font(.headline).foregroundStyle(Color.ink)
-                    Text("版本 \(release.tag)").font(.caption).foregroundStyle(Color.ink2)
-                }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(AppModel.currentVersion).font(.cardTitle).foregroundStyle(Color.ink3)
-                IconView(.chevronRight, size: 14).foregroundStyle(Color.ink3)
-                Text(release.tag).font(.pageTitle).foregroundStyle(Color.ink)
+        VStack(spacing: 10) {
+            Image("Logo")
+                .resizable()
+                .frame(width: 88, height: 88)
+                .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .shadow(color: Color(hex: 0x0284C7).opacity(0.3), radius: 16, y: 7)
+            Text("Vortex 新版")
+                .font(.system(size: 24, weight: .bold)).foregroundStyle(Color.ink)
+            HStack(spacing: 8) {
+                Text("\(AppModel.currentVersion) → \(release.tag)")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color(hex: 0x0D9488))
                 if release.isPrerelease {
                     Text("预发布")
                         .font(.caption.weight(.semibold))
@@ -418,13 +422,17 @@ struct UpdateSheet: View {
                         .foregroundStyle(Color.clayInk)
                 }
             }
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Color.surface, in: Capsule())
+            .overlay { Capsule().strokeBorder(Color.hairline, lineWidth: 1) }
             let details = [Self.dateText(release.publishedAt).map { "发布于 \($0)" },
                            release.ipaSize > 0 ? "安装包 \(ByteFormat.string(release.ipaSize))" : nil].compactMap { $0 }
             if !details.isEmpty {
                 Text(details.joined(separator: " · ")).font(.footnote).foregroundStyle(Color.ink3)
             }
         }
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
     }
 

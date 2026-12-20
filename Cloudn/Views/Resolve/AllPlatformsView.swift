@@ -27,14 +27,32 @@ struct AllPlatformsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("全部平台").font(.pageTitle).foregroundStyle(Color.ink)
+                        Text("支持平台 \(VideoPlatform.allCases.count + SharePlatform.allCases.count)+ · 点任意平台查看登录状态")
+                            .font(.subheadline).foregroundStyle(Color.ink2)
+                    }
+                    HStack(spacing: 9) {
+                        IconView(.search, size: 17).foregroundStyle(Color(hex: 0x0D9488))
+                        TextField("搜索平台", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if !query.isEmpty {
+                            Button { query = "" } label: { IconView(.close, size: 12).foregroundStyle(Color.ink3) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("清空搜索")
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 46)
+                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
                     HStack(spacing: 8) {
                         ForEach(Category.allCases) { item in
                             FilterChip(title: item.rawValue, selected: category == item) { category = item }
                         }
                         Spacer(minLength: 0)
-                        Text("支持平台 \(VideoPlatform.allCases.count + SharePlatform.allCases.count)+")
-                            .font(.caption).foregroundStyle(Color.ink2)
                     }
                     if category != .drive, !videos.isEmpty {
                         section(title: "视频平台", count: videos.count) {
@@ -74,9 +92,8 @@ struct AllPlatformsView: View {
                 .readableWidth()
             }
             .background(GlassBackground())
-            .navigationTitle("全部平台")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, prompt: "搜索平台")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
@@ -98,7 +115,7 @@ struct AllPlatformsView: View {
             VStack(spacing: 6) {
                 PlatformGlyph(mark: mark, size: 30)
                     .frame(height: 36)
-                Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                Text(name).font(.caption.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 11)

@@ -42,6 +42,21 @@ struct TorrentView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                HStack(spacing: 9) {
+                    IconView(.magnet, size: 17).foregroundStyle(Color(hex: 0x0D9488))
+                    Text(target.magnet.uri)
+                        .font(.footnote).foregroundStyle(Color.ink2)
+                        .lineLimit(2).truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button { Clipboard.copy(target.magnet.uri); app.show("已复制磁力链接") } label: {
+                        Text("复制").font(.caption.weight(.bold)).foregroundStyle(Color(hex: 0x0D9488))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(hex: 0x7ED3B2), lineWidth: 1.5) }
                 if !app.offlineDrives.isEmpty { offlineCard }
                 if let info {
                     fileSection(info)
@@ -64,7 +79,7 @@ struct TorrentView: View {
             let hidden = y < 0
             if hidden != headerHidden { headerHidden = hidden }
         }
-        .navigationTitle(headerHidden ? title : "")
+        .navigationTitle(headerHidden ? title : "磁力 / 种子")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -146,10 +161,7 @@ struct TorrentView: View {
     private var offlineCard: some View {
         Button { offlining = true } label: {
             HStack(spacing: 12) {
-                IconView(.cloud, size: 20)
-                    .foregroundStyle(Color.clayInk)
-                    .frame(width: 36, height: 36)
-                    .background(Color.claySoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+GradientIconTile(icon: .cloud, palette: 3, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("离线到网盘").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
                     Text("由" + app.offlineDrives.prefix(3).map(\.displayName).joined(separator: "、") + "下载，不占手机流量")
@@ -202,7 +214,7 @@ struct TorrentView: View {
         let multi = files.count > 1
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                SectionLabel(title: "文件 \(files.count) 个")
+                SectionLabel(title: "解析结果 · \(files.count) 个文件")
                 Spacer()
                 if multi {
                     Button(selected.count == files.count ? "全不选" : "全选") {
@@ -211,14 +223,12 @@ struct TorrentView: View {
                     .font(.footnote.weight(.medium))
                 }
             }
-            LazyVStack(spacing: 0) {
-                ForEach(Array(files.enumerated()), id: \.element.id) { index, file in
+            LazyVStack(spacing: 10) {
+                ForEach(files) { file in
                     fileRow(file, multi: multi)
-                    if index < files.count - 1 { RowDivider(leading: multi ? 92 : 64) }
                 }
             }
-            .card()
-            Text("只下载不上传；切到后台约半分钟后暂停，回到前台自动继续。")
+            Text("BT 只下载不上传；切到后台约半分钟后暂停，回到前台自动继续。")
                 .font(.caption)
                 .foregroundStyle(Color.ink3)
                 .padding(.horizontal, 4)
@@ -248,7 +258,14 @@ struct TorrentView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .contentShape(Rectangle())
+            .card(radius: 20)
+            .overlay {
+                if on && multi {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color(hex: 0x0D9488).opacity(0.55), lineWidth: 1.5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

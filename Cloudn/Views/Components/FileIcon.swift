@@ -9,28 +9,21 @@ struct FileIcon: View {
 
     var body: some View {
         let style = Self.style(FileNames.kind(of: name, isDirectory: isDirectory))
-        RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
-            .fill(style.media ? Color.claySoft : Color.fillMuted)
-            .frame(width: size, height: size)
-            .overlay {
-                IconView(style.icon, size: size * 0.55)
-                    .foregroundStyle(style.media ? Color.clayInk : Color.ink)
-            }
-            .accessibilityHidden(true)
+        GradientIconTile(icon: style.icon, palette: style.palette, size: size)
     }
 
-    /// 视频 / 音频 / 图片用陶土浅底，其余暖灰底
-    static func style(_ kind: FileNames.Kind) -> (icon: Icon, media: Bool) {
+    /// 彩色渐变底 + 白色线条图标（2 号定版），按文件类型配色
+    static func style(_ kind: FileNames.Kind) -> (icon: Icon, palette: Int) {
         switch kind {
-        case .folder: return (.folder, false)
-        case .video: return (.video, true)
-        case .audio: return (.music, true)
-        case .image: return (.image, true)
-        case .archive: return (.archive, false)
-        case .document: return (.doc, false)
-        case .text: return (.text, false)
-        case .apk: return (.archive, false)
-        case .other: return (.file, false)
+        case .folder: return (.folder, 2)
+        case .video: return (.play, 0)
+        case .audio: return (.music, 1)
+        case .image: return (.image, 1)
+        case .archive: return (.archive, 4)
+        case .document: return (.doc, 3)
+        case .text: return (.text, 5)
+        case .apk: return (.archive, 4)
+        case .other: return (.file, 5)
         }
     }
 }

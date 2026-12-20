@@ -128,7 +128,8 @@ struct ShareBrowserView: View {
                 .lineLimit(3)
                 .textSelection(.enabled)
             if !summary.isEmpty {
-                Text(summary).font(.figuresSmall).foregroundStyle(Color.ink3)
+                Text(model.share.platform.displayName + " · " + summary)
+                    .font(.subheadline).foregroundStyle(Color.ink2)
             }
         }
         .padding(.horizontal, 4)
@@ -228,31 +229,65 @@ struct ShareBrowserView: View {
         } else if visibleFiles.isEmpty {
             EmptyStateCard(icon: .search, title: "没有匹配的文件", detail: "当前文件夹里没有名字包含「\(query.trimmingCharacters(in: .whitespaces))」的文件")
         } else {
-            VStack(spacing: 0) {
-                if model.loading { ProgressLine(value: nil).padding(.horizontal, 14).padding(.top, 2) }
-                LazyVStack(spacing: 0) {
-                    let files = visibleFiles
-                    ForEach(Array(files.enumerated()), id: \.element.fid) { index, file in
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    SectionLabel(title: "文件列表")
+                    Button(model.selection.count == visibleFiles.count && !visibleFiles.isEmpty ? "全不选" : "全选") {
+                        model.selecting = true
+                        if model.selection.count == visibleFiles.count {
+                            model.selection = []
+                        } else {
+                            model.selection = Set(visibleFiles.map(\.fid))
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold)).buttonStyle(TextLinkButtonStyle())
+                }
+                if model.loading { ProgressLine(value: nil) }
+                LazyVStack(spacing: 10) {
+                    ForEach(visibleFiles, id: \.fid) { file in
                         row(file, proxy: proxy)
-                        if index < files.count - 1 { RowDivider(leading: model.selecting ? 96 : 64) }
                     }
                 }
                 .scrollTargetLayout()
+                .overlay(alignment: .leading) { if model.selecting { dragStrip } }
+                .onPreferenceChange(RowFrameKey.self) { rowFrames.frames = $0 }
+                if model.saver != nil {
+                    Button { startSave(model.selection.isEmpty ? model.files : model.files.filter { model.selection.contains($0.fid) }) } label: {
+                        HStack(spacing: 12) {
+                            PlatformTile(mark: .share(model.share.platform), size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("转存到我的\(model.share.platform.displayName)")
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                                Text(model.saveNeedsLogin ? "登录后可转存再下载" : "转存后可在我的网盘里下载")
+                                    .font(.caption).foregroundStyle(Color.ink2)
+                            }
+                            Spacer(minLength: 0)
+                            IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
+                        }
+                        .padding(14)
+                        .card(radius: 20)
+                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
-            .card()
-            .overlay(alignment: .leading) { if model.selecting { dragStrip } }
-            .onPreferenceChange(RowFrameKey.self) { rowFrames.frames = $0 }
         }
     }
 
     private func row(_ file: ShareFile, proxy: ScrollViewProxy) -> some View {
         let selected = model.selection.contains(file.fid)
         return HStack(spacing: 12) {
-            if model.selecting {
-                SelectMark(on: selected)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+            Button {
+                model.selecting = true
+                if selected { model.selection.remove(file.fid) } else { model.selection.insert(file.fid) }
+            } label: {
+                SelectMark(on: selected, size: 24)
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
             }
-            FileIcon(name: file.name, isDirectory: file.isDirectory)
+            .buttonStyle(.plain)
+            .accessibilityLabel(selected ? "取消选择 \(file.name)" : "选择 \(file.name)")
+            FileIcon(name: file.name, isDirectory: file.isDirectory, size: 42)
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.name)
                     .font(.body)
@@ -273,10 +308,16 @@ struct ShareBrowserView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(selected ? Color.claySoft.opacity(0.55) : Color.clear)
-        .contentShape(Rectangle())
+        .card(radius: 20)
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color(hex: 0x0D9488).opacity(0.55), lineWidth: 1.5)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onTapGesture { tap(file, proxy: proxy) }
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .contextMenu { menu(for: file, proxy: proxy) }

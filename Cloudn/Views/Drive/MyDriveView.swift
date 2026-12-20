@@ -13,7 +13,7 @@ struct MyDriveView: View {
 
     var body: some View {
         if let manager = app.resolvers.manager(for: platform) {
-            DriveFolderView(platform: platform, manager: manager, folderId: manager.driveRootId, title: platform.displayName, quota: quota)
+            DriveFolderView(platform: platform, manager: manager, folderId: manager.driveRootId, title: "我的" + platform.displayName, quota: quota)
                 // 从子文件夹返回时 .task 会再跑一次：取到过就不重复请求
                 .task { if quota == nil { quota = await manager.quota() } }
         } else {
@@ -85,7 +85,7 @@ struct DriveFolderView: View {
         List {
             if let quota, quota.total > 0 {
                 Section {
-                    QuotaBar(quota: quota)
+                    QuotaBar(quota: quota, platform: platform)
                         .paperRow()
                 }
             }
@@ -101,6 +101,10 @@ struct DriveFolderView: View {
                     .inList()
             } else if visibleItems.isEmpty && !query.isEmpty {
                 EmptyStateCard(icon: .search, title: "没有匹配的文件", detail: "当前文件夹里没有名字包含「\(query)」的文件").inList()
+            }
+            if !visibleItems.isEmpty {
+                SectionLabel(title: "全部文件")
+                    .paperRow()
             }
             ForEach(visibleItems) { item in
                 row(item)
@@ -475,25 +479,30 @@ struct DriveFolderPicker: View {
 /// 容量条：已用 / 总量，超过 90% 变成陶土深色提醒
 struct QuotaBar: View {
     let quota: DriveQuota
+    var platform: SharePlatform?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var ratio: Double { quota.total > 0 ? min(1, Double(quota.used) / Double(quota.total)) : 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // 辅助字号下「剩余」换到下一行
-            AdaptiveStack(spacing: 4, rowAlignment: .firstTextBaseline) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(ByteFormat.string(quota.used)).font(.serif(20, relativeTo: .title3)).foregroundStyle(Color.ink)
-                    Text("/ \(ByteFormat.string(quota.total))").font(.figures).foregroundStyle(Color.ink3)
-                        .lineLimit(1).minimumScaleFactor(0.7)
+        HStack(spacing: 12) {
+            if let platform { PlatformTile(mark: .share(platform), size: 44) }
+            VStack(alignment: .leading, spacing: 7) {
+                AdaptiveStack(spacing: 4, rowAlignment: .firstTextBaseline) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("已用 " + ByteFormat.string(quota.used))
+                            .font(.system(size: 17, weight: .bold)).foregroundStyle(Color.ink)
+                        Text("/ \(ByteFormat.string(quota.total))").font(.figures).foregroundStyle(Color.ink3)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    if !typeSize.isAccessibilitySize { Spacer() }
+                    Text("剩余 \(ByteFormat.string(max(0, quota.total - quota.used)))").font(.caption).foregroundStyle(Color.ink2)
                 }
-                if !typeSize.isAccessibilitySize { Spacer() }
-                Text("剩余 \(ByteFormat.string(max(0, quota.total - quota.used)))").font(.caption).foregroundStyle(Color.ink2)
+                ProgressLine(value: ratio, tint: ratio > 0.9 ? Color.clayInk : nil)
             }
-            ProgressLine(value: ratio, tint: ratio > 0.9 ? Color.clayInk : nil)
         }
-        .padding(.vertical, 4)
+        .padding(14)
+        .card(radius: 20)
     }
 }
 

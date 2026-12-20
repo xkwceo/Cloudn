@@ -418,22 +418,117 @@ struct AccountsView: View {
 }
 
 /// 按平台选首选的登录方式：网页登录 → 应用内账号密码 → 手动粘贴。供其他页面就地弹出登录，不必跳到「我的」
+/// 登录方式选择（效果图）：大 logo + 平台名 + 三种方式卡
+struct LoginMethodView: View {
+    let kind: AccountKind
+    let onPick: (LoginRoute) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    enum LoginRoute { case web, password, manual }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    PlatformTile(mark: .account(kind), size: 96)
+                        .padding(.top, 12)
+                    VStack(spacing: 5) {
+                        Text("登录\(kind.displayName)")
+                            .font(.pageTitle).foregroundStyle(Color.ink)
+                        Text(kind.benefit)
+                            .font(.subheadline).foregroundStyle(Color.ink2)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(spacing: 10) {
+                        if kind.supportsWebLogin {
+                            methodCard(.web, .cloud, 0, "网页登录", "在应用内打开官方登录页", recommended: !kind.prefersPasswordLogin)
+                        }
+                        if kind.passwordLogin != nil {
+                            methodCard(.password, .lock, 3, "账号密码 / 短信验证码", "用账号密码或短信直接登录",
+                                       recommended: kind.prefersPasswordLogin)
+                        }
+                        methodCard(.manual, .text, 1, "手动粘贴凭据", "从浏览器复制 Cookie 粘贴", recommended: false)
+                    }
+                    HStack(alignment: .top, spacing: 8) {
+                        IconView(.lock, size: 15).foregroundStyle(Color.ink3)
+                        Text("凭据只存本机钥匙串，只发给\(kind.displayName)，不经过第三方服务器。")
+                            .font(.footnote).foregroundStyle(Color.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 2)
+                    Button("暂不登录") { dismiss() }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(TextLinkButtonStyle())
+                        .padding(.top, 4)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
+                .readableWidth()
+            }
+            .background(GlassBackground())
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { IconView(.close, size: 14).foregroundStyle(Color.ink) }
+                        .accessibilityLabel("关闭")
+                }
+            }
+        }
+    }
+
+    private func methodCard(_ route: LoginRoute, _ icon: Icon, _ palette: Int,
+                            _ title: String, _ detail: String, recommended: Bool) -> some View {
+        Button { onPick(route) } label: {
+            HStack(spacing: 12) {
+                GradientIconTile(icon: icon, palette: palette, size: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                        if recommended {
+                            Text("推荐").font(.caption2.weight(.bold)).foregroundStyle(Color.white)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Color.brandGradient, in: Capsule())
+                        }
+                    }
+                    Text(detail).font(.caption).foregroundStyle(Color.ink2)
+                }
+                Spacer(minLength: 0)
+                IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
+            }
+            .padding(14)
+            .card(radius: 20)
+            .overlay {
+                if recommended {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(Color(hex: 0x0D9488).opacity(0.5), lineWidth: 1.5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct LoginSheet: View {
     let kind: AccountKind
+    @State private var route: LoginMethodView.LoginRoute?
 
     var body: some View {
         if kind == .webdav {
             WebDAVLoginView()
         } else if let provider = kind.oauth {
             OAuthLoginView(kind: kind, provider: provider)
-        } else if kind.prefersPasswordLogin {
-            PasswordLoginView(kind: kind)
-        } else if kind.supportsWebLogin {
-            WebLoginView(kind: kind)
-        } else if kind.passwordLogin != nil {
-            PasswordLoginView(kind: kind)
+        } else if let route {
+            switch route {
+            case .web: WebLoginView(kind: kind)
+            case .password: PasswordLoginView(kind: kind)
+            case .manual: ManualCookieView(kind: kind)
+            }
         } else {
-            ManualCookieView(kind: kind)
+            LoginMethodView(kind: kind) { route = $0 }
         }
     }
 }

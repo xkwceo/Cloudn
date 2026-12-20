@@ -1,8 +1,8 @@
-// Cloudn · SPDX-License-Identifier: AGPL-3.0-or-later
+// Vortex · SPDX-License-Identifier: AGPL-3.0-or-later
 import CloudnKit
 import SwiftUI
 
-/// 批量解析进度：逐条显示等待 / 解析中 / 已加入下载 / 失败
+/// 批量解析进度（效果图）：任务进度卡 + 逐条状态行卡
 struct BatchView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -12,78 +12,97 @@ struct BatchView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    ForEach(job.items) { item in
-                        HStack(spacing: 12) {
-                            stateIcon(item.state)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.title.isEmpty ? item.url : item.title)
-                                    .font(.subheadline).foregroundStyle(Color.ink).lineLimit(2)
-                                if let detail = detail(item.state) {
-                                    Text(detail).font(.caption).foregroundStyle(stateColor(item.state)).lineLimit(2)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            // 解析失败的：直接在网页里播放后抓取
-                            if case .failed = item.state {
-                                Button("网页嗅探") { sniffing = SniffLink(url: item.url) }
-                                    .font(.footnote)
-                                    .buttonStyle(TextLinkButtonStyle())
-                            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("批量解析").font(.pageTitle).foregroundStyle(Color.ink)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("任务进度").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink)
+                            Spacer()
+                            Text("已获取 \(job.doneCount)/\(job.items.count)")
+                                .font(.subheadline.weight(.bold)).foregroundStyle(Color(hex: 0x0D9488))
+                                .monospacedDigit()
                         }
-                        .padding(.vertical, 2)
-                        .accessibilityElement(children: .combine)
-                    }
-                    .paperRow()
-                } header: {
-                    // 汇总 + 总进度：一眼看出进行到哪了
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(summary).font(.subheadline).foregroundStyle(Color.ink2)
                         ProgressLine(value: Double(job.doneCount + job.failedCount) / Double(max(1, job.items.count)))
+                        Text(summary).font(.caption).foregroundStyle(Color.ink2)
                     }
-                    .textCase(nil)
-                    .padding(.bottom, 4)
-                } footer: {
+                    .padding(16)
+                    .card(radius: 22)
+
+                    VStack(spacing: 10) {
+                        ForEach(job.items) { item in row(item) }
+                    }
                     Text("逐条按最高画质加入下载，离开此页也会继续。")
+                        .font(.caption).foregroundStyle(Color.ink3)
+                        .padding(.horizontal, 4)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+                .readableWidth()
             }
-            .paperList()
+            .background(GlassBackground())
             .safeAreaInset(edge: .bottom) {
-                // 跑完了：直接去下载页看
-                if job.finished && job.doneCount > 0 {
-                    Button {
-                        app.selectedTab = .downloads
-                        dismiss()
-                    } label: {
-                        Label { Text("查看下载") } icon: { Image(icon: .download) }.frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    if job.finished && job.doneCount > 0 {
+                        Button {
+                            app.selectedTab = .downloads
+                            dismiss()
+                        } label: {
+                            Label { Text("查看下载") } icon: { Image(icon: .download) }
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(PillButtonStyle(kind: .primary, height: 48))
+                        .floatingShadow()
                     }
-                    .buttonStyle(PillButtonStyle(kind: .primary))
-                    .floatingShadow()
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 8)
-                    .bottomBarBackdrop()
+                    if job.running {
+                        Button { job.cancel() } label: { Text("停止任务").frame(maxWidth: .infinity) }
+                            .buttonStyle(PillButtonStyle(kind: .secondary, height: 48))
+                    } else if job.failedCount > 0 {
+                        Button { job.retryFailed(app: app) } label: { Text("重试失败的").frame(maxWidth: .infinity) }
+                            .buttonStyle(PillButtonStyle(kind: .secondary, height: 48))
+                    } else if !job.finished {
+                        Button { job.start(app: app) } label: { Text("继续").frame(maxWidth: .infinity) }
+                            .buttonStyle(PillButtonStyle(kind: .secondary, height: 48))
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+                .readableWidth()
+                .bottomBarBackdrop()
             }
             .fullScreenCover(item: $sniffing) { SnifferView(url: $0.url) }
-            .navigationTitle(job.title)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    if job.running {
-                        Button("停止") { job.cancel() }
-                    } else if job.failedCount > 0 {
-                        Button("重试失败的") { job.retryFailed(app: app) }
-                    } else if !job.finished {
-                        Button("继续") { job.start(app: app) }
-                    }
-                }
             }
         }
+    }
+
+    private func row(_ item: BatchJob.Item) -> some View {
+        HStack(spacing: 12) {
+            stateTile(item.state)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title.isEmpty ? item.url : item.title)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(2)
+                if let detail = detail(item.state) {
+                    Text(detail).font(.caption).foregroundStyle(stateColor(item.state)).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            if case .failed = item.state {
+                Button("网页嗅探") { sniffing = SniffLink(url: item.url) }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(TextLinkButtonStyle())
+            }
+        }
+        .padding(14)
+        .card(radius: 20)
+        .accessibilityElement(children: .combine)
     }
 
     private var summary: String {
@@ -95,18 +114,22 @@ struct BatchView: View {
     }
 
     @ViewBuilder
-    private func stateIcon(_ state: BatchJob.State) -> some View {
+    private func stateTile(_ state: BatchJob.State) -> some View {
         switch state {
-        case .waiting: IconView(.clock, size: 16).foregroundStyle(Color.ink3).frame(width: 22)
-        case .parsing: Spinner(size: 16).frame(width: 22)
-        case .added: IconView(.checkCircle, size: 16).foregroundStyle(Color.success).frame(width: 22)
-        case .failed: IconView(.warning, size: 16).foregroundStyle(Color.clayInk).frame(width: 22)
+        case .waiting: GradientIconTile(icon: .clock, palette: 5, size: 40)
+        case .parsing:
+            ZStack {
+                GradientIconTile(icon: .link, palette: 0, size: 40)
+                Spinner(size: 16)
+            }
+        case .added: GradientIconTile(icon: .check, palette: 0, size: 40)
+        case .failed: GradientIconTile(icon: .warning, palette: 4, size: 40)
         }
     }
 
     private func detail(_ state: BatchJob.State) -> String? {
         switch state {
-        case .waiting: return nil
+        case .waiting: return "等待中"
         case .parsing: return "解析中…"
         case .added(let n): return n > 1 ? "已加入下载 · \(n) 个文件" : "已加入下载"
         case .failed(let message): return message

@@ -91,7 +91,7 @@ struct VideoResultView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.claySoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                if !videos.isEmpty { videoSection }
+                if !videos.isEmpty { videoSection; actionCard }
                 if !images.isEmpty { imageSection }
                 if !result.entries.isEmpty { entriesSection }
                 if !result.subtitles.isEmpty { subtitleSection }
@@ -107,7 +107,7 @@ struct VideoResultView: View {
             let hidden = y < 0
             if hidden != headerHidden { headerHidden = hidden }
         }
-        .navigationTitle(headerHidden ? (result.title.isEmpty ? result.platform.displayName : result.title) : "")
+        .navigationTitle(headerHidden ? (result.title.isEmpty ? result.platform.displayName : result.title) : "解析结果")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -234,16 +234,32 @@ struct VideoResultView: View {
                 .overlay { RemoteImage(url: result.cover, headers: videos[0].headers) }
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.hairline, lineWidth: 1) }
-                .overlay(alignment: .bottomLeading) {
+                .overlay(alignment: .topLeading) {
                     HStack(spacing: 6) {
-                        Image(icon: .play).resizable().scaledToFit().frame(width: 13, height: 13)
-                        Text("播放").font(.footnote.weight(.semibold))
+                        PlatformGlyph(mark: .video(result.platform), size: 16)
+                        Text(result.platform == .twitter ? "X" : result.platform.displayName)
+                            .font(.caption.weight(.bold)).foregroundStyle(Color.ink)
                     }
-                    .foregroundStyle(Color.ink)
-                    .padding(.horizontal, 14)
-                    .frame(height: 34)
-                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.white.opacity(0.85), in: Capsule())
                     .padding(12)
+                }
+                .overlay {
+                    Image(icon: .play).resizable().scaledToFit()
+                        .frame(width: 26, height: 26)
+                        .foregroundStyle(Color.white)
+                        .frame(width: 62, height: 62)
+                        .background(Color.white.opacity(0.32), in: Circle())
+                        .overlay { Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if let duration = probes[videos[0].id]?.duration {
+                        Text(Self.clock(duration))
+                            .font(.caption.weight(.bold)).foregroundStyle(Color.white)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Color.black.opacity(0.45), in: Capsule())
+                            .padding(12)
+                    }
                 }
         }
         .buttonStyle(.plain)
@@ -275,7 +291,7 @@ struct VideoResultView: View {
     private var videoSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             let rows = videoRows
-            SectionLabel(title: (videos.allSatisfy { $0.kind == .audio } ? "音频" : "视频") + (rows.count > 1 ? " \(rows.count) 个" : ""))
+            SectionLabel(title: rows.count == 1 && rows[0].count > 1 ? "清晰度" : (videos.allSatisfy { $0.kind == .audio } ? "音频" : "视频") + (rows.count > 1 ? " \(rows.count) 个" : ""))
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element[0].id) { index, options in
                     let media = selection(options)
@@ -331,34 +347,21 @@ struct VideoResultView: View {
         }
     }
 
-    /// 清晰度选择：组内第一个是最高画质。打开菜单时才探测其余清晰度的大小
+    /// 清晰度选择（效果图 chips）：组内第一个是最高画质
     private func qualityPicker(_ options: [VideoMedia], selected: VideoMedia) -> some View {
-        Menu {
-            ForEach(options) { option in
-                Button {
-                    chosen[option.variantGroup] = option.id
-                    Task { await probe([option]) }
-                } label: {
-                    if option.id == selected.id {
-                        Label(optionTitle(option), systemImage: "checkmark")
-                    } else {
-                        Text(optionTitle(option))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(options) { option in
+                    FilterChip(title: optionTitle(option), selected: option.id == selected.id) {
+                        chosen[option.variantGroup] = option.id
+                        Task { await probe([option]) }
                     }
                 }
             }
-            .onAppear { Task { await probe(options) } }
-        } label: {
-            HStack(spacing: 4) {
-                Text(qualityText(selected) ?? "选择清晰度")
-                Image(icon: .chevronRight).resizable().scaledToFit().frame(width: 9, height: 9).rotationEffect(.degrees(90))
-            }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(Color.clayInk)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.claySoft, in: Capsule())
-            .expandedHitArea(10)
+            .padding(.vertical, 2)
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .onAppear { Task { await probe(options) } }
         .accessibilityLabel("清晰度：\(selected.quality)")
     }
 
@@ -416,6 +419,41 @@ struct VideoResultView: View {
             info.size = audioSize.map { size + $0 }
         }
         return (media.id, info)
+    }
+
+    /// 保存封面 / 复制下载直链（效果图玻璃卡）
+    private var actionCard: some View {
+        VStack(spacing: 0) {
+            if !result.cover.isEmpty {
+                Button { saveCover() } label: {
+                    actionRow(.image, 1, "保存封面")
+                }
+                .buttonStyle(.plain)
+                RowDivider(leading: 60)
+            }
+            Button {
+                if let media = videoRows.first.map(selection) {
+                    Clipboard.copy(media.url)
+                    app.show("已复制直链（下载可能需带请求头）")
+                }
+            } label: {
+                actionRow(.link, 4, "复制下载直链")
+            }
+            .buttonStyle(.plain)
+        }
+        .card(radius: 22)
+    }
+
+    private func actionRow(_ icon: Icon, _ palette: Int, _ title: String) -> some View {
+        HStack(spacing: 12) {
+            GradientIconTile(icon: icon, palette: palette, size: 34)
+            Text(title).foregroundStyle(Color.ink)
+            Spacer()
+            IconView(.chevronRight, size: 13).foregroundStyle(Color.ink3)
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
     }
 
     // MARK: 图集
@@ -645,21 +683,38 @@ struct VideoResultView: View {
         // 数量按作品算：实况照片的视频随图片一起下，不另计
         let count = selecting ? picked.count : videoRows.count + images.count
         let title = selecting ? (picked.isEmpty ? "选择要下载的图片" : "下载所选 · \(count) 张")
-            : (count > 1 ? "全部下载 · \(count) 项" : "下载")
-        Button {
-            download(targets)
-            selecting = false
-            selected = []
-        } label: {
-            HStack(spacing: 6) {
-                Image(icon: .download)
-                Text(title).contentTransition(.numericText())
+            : (count > 1 ? "全部下载 · \(count) 项" : "立即下载")
+        VStack(spacing: 8) {
+            Button {
+                download(targets)
+                selecting = false
+                selected = []
+            } label: {
+                HStack(spacing: 6) {
+                    Image(icon: .download)
+                    Text(title).contentTransition(.numericText())
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(PillButtonStyle(kind: .primary, height: 48))
+            .disabled(targets.isEmpty)
+            .floatingShadow()
+            if !selecting && !result.url.isEmpty {
+                HStack(spacing: 10) {
+                    Button {
+                        app.bookmarks.add(title: result.title.isEmpty ? result.platform.displayName : result.title,
+                                          text: result.url, source: result.platform.displayName)
+                        app.show("已收藏")
+                    } label: { Text("收藏这个链接").frame(maxWidth: .infinity) }
+                        .buttonStyle(PillButtonStyle(kind: .secondary, height: 40))
+                    Button {
+                        Clipboard.copy(result.url)
+                        app.show("已复制作品链接")
+                    } label: { Text("复制作品链接").frame(maxWidth: .infinity) }
+                        .buttonStyle(PillButtonStyle(kind: .secondary, height: 40))
+                }
+            }
         }
-        .buttonStyle(PillButtonStyle(kind: .primary, height: 48))
-        .disabled(targets.isEmpty)
-        .floatingShadow()
     }
 
     // MARK: 动作
