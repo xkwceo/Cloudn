@@ -296,29 +296,31 @@ struct VideoResultView: View {
                 ForEach(Array(rows.enumerated()), id: \.element[0].id) { index, options in
                     let media = selection(options)
                     VStack(alignment: .leading, spacing: 10) {
-                      HStack(spacing: 12) {
-                        FileIcon(name: media.fileName)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(media.fileName).lineLimit(2).truncationMode(.middle).font(.subheadline).foregroundStyle(Color.ink)
-                            HStack(spacing: 6) {
-                                if options.count == 1, qualityText(media) != nil { Text(cleanQuality(media)) }
-                                if let size = sizeText(media) {
-                                    Text(size)
-                                } else if probing.contains(media.id) {
-                                    Text("正在获取大小…")
-                                }
-                                if let duration = probes[media.id]?.duration { Text(Self.clock(duration)) }
-                                if media.isHLS { Text("m3u8") }
-                                if !media.audioURL.isEmpty { Text("音视频分轨") }
-                            }
-                            .font(.figuresSmall)
-                            .foregroundStyle(Color.ink3)
+                      if options.count == 1 {
+                        HStack(spacing: 12) {
+                          FileIcon(name: media.fileName)
+                          VStack(alignment: .leading, spacing: 3) {
+                              Text(media.fileName).lineLimit(2).truncationMode(.middle).font(.subheadline).foregroundStyle(Color.ink)
+                              HStack(spacing: 6) {
+                                  if options.count == 1, qualityText(media) != nil { Text(cleanQuality(media)) }
+                                  if let size = sizeText(media) {
+                                      Text(size)
+                                  } else if probing.contains(media.id) {
+                                      Text("正在获取大小…")
+                                  }
+                                  if let duration = probes[media.id]?.duration { Text(Self.clock(duration)) }
+                                  if media.isHLS { Text("m3u8") }
+                                  if !media.audioURL.isEmpty { Text("音视频分轨") }
+                              }
+                              .font(.figuresSmall)
+                              .foregroundStyle(Color.ink3)
+                          }
+                          Spacer(minLength: 0)
+                          Button { play(media) } label: { IconView(.play, size: 15) }
+                              .buttonStyle(CircleIconButtonStyle(size: 32))
+                              .accessibilityLabel("在线播放")
+                          DownloadStateControl(item: state(of: media)) { download([media]) }
                         }
-                        Spacer(minLength: 0)
-                        Button { play(media) } label: { IconView(.play, size: 15) }
-                            .buttonStyle(CircleIconButtonStyle(size: 32))
-                            .accessibilityLabel("在线播放")
-                        DownloadStateControl(item: state(of: media)) { download([media]) }
                       }
                       if options.count > 1 { qualityPicker(options, selected: media) }
                     }

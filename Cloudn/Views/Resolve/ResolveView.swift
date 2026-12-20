@@ -1200,20 +1200,26 @@ private struct SniffOffer {
     var loginKind: AccountKind?
 }
 
-/// 系统粘贴按钮（链接版）：优先取纯文本表示，其次才试 URL。
-/// 只用 PasteButton(payloadType: String.self) 时，从 YouTube 等 App 复制的链接
-/// 剪贴板里常常只有 public.url 一种类型，String 载荷取不到、点按毫无反应；
-/// 但 .url 优先也不行：富文本剪贴板按 .url 取到的是系统 pasteboard 缓存的
-/// file:///var/mobile/Library/Caches/com.apple.Pasteboard/… 本地路径，
-/// 会把真正的 https 链接挡掉（1.4.5 真机回归）。所以纯文本优先、遍历所有
-/// item、URL 只认 http/https/magnet、file:// 一律丢弃继续试其他表示。
+/// 系统粘贴按钮（链接版）。
+/// Apple 文档：supportedContentTypes 是 exact UTI，PasteButton 只交付
+/// 「最偏好的一种类型」的 provider（init(supportedContentTypes:payloadAction:)）。
+/// 旧写法列了 [.plainText, .utf8PlainText, .text, .url] 再逐个 loadItem 猜类型，
+/// 交付的 provider 只剩一种表示，loadItem 请求其它类型/父类型取不到，
+/// 返回形态还可能是 NSAttributedString，旧清洗没处理，于是全平台都落空 toast；
+/// 而 .url 优先时 loadItem(public.url) 又会把富文本剪贴板强制成
+/// file:///var/mobile/Library/Caches/com.apple.Pasteboard/… 缓存路径（1.4.5 回归）。
+/// 现写法：supportedContentTypes 只列 [.plainText, .url] 两种 exact 类型，
+/// 回调里对每个 provider 依次用官方 loadObject(NSString/NSURL)（系统负责
+/// 类型强制转换）、按 registeredTypeIdentifiers 的 exact identifier loadItem、
+/// loadDataRepresentation 兜底，返回形态全处理（NSString/String/NSURL/URL/
+/// Data/NSAttributedString），逐个候选清洗，file:// 一律丢弃继续试。
 /// 仍是系统控件，用户点按才读取，不自动读剪贴板、不弹授权提示
 private struct PasteLinkButton: View {
     let action: (String) -> Void
     let onFailure: () -> Void
 
     var body: some View {
-        PasteButton(supportedContentTypes: [.plainText, .utf8PlainText, .text, .url]) { providers in
+        PasteButton(supportedContentTypes: [.plainText, .url]) { providers in
             Self.loadText(from: providers) { text in
                 DispatchQueue.main.async {
                     if let text { action(text) } else { onFailure() }
@@ -1222,27 +1228,81 @@ private struct PasteLinkButton: View {
         }
     }
 
-    /// 按「纯文本 → URL」的类型优先级逐个 item 尝试，拿到可用内容就停
+    /// 逐个 provider、逐种取法尝试，拿到可用内容就停，全部落空才失败
     private static func loadText(from providers: [NSItemProvider], completion: @escaping (String?) -> Void) {
-        let types: [UTType] = [.plainText, .utf8PlainText, .text, .url]
-        func attempt(providerIndex: Int, typeIndex: Int) {
+        func attempt(providerIndex: Int, step: Int) {
             guard providerIndex < providers.count else { completion(nil); return }
-            guard typeIndex < types.count else { attempt(providerIndex: providerIndex + 1, typeIndex: 0); return }
             let provider = providers[providerIndex]
-            let type = types[typeIndex]
-            guard provider.hasItemConformingToTypeIdentifier(type.identifier) else {
-                attempt(providerIndex: providerIndex, typeIndex: typeIndex + 1)
-                return
+            let next = { attempt(providerIndex: providerIndex, step: step + 1) }
+            let finish: (String?) -> Void = { text in
+                if let text { completion(text) } else { next() }
             }
-            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
-                if let text = usableText(from: item) {
-                    completion(text)
-                } else {
-                    attempt(providerIndex: providerIndex, typeIndex: typeIndex + 1)
+            switch step {
+            case 0:
+                // 官方对象加载：NSString 的 readableTypeIdentifiers 含
+                // public.utf8-plain-text / public.plain-text，系统做强制转换
+                guard provider.canLoadObject(ofClass: NSString.self) else { next(); return }
+                _ = provider.loadObject(ofClass: NSString.self) { string, _ in
+                    finish(string.flatMap { usablePlainText($0 as String) })
                 }
+            case 1:
+                guard provider.canLoadObject(ofClass: NSURL.self) else { next(); return }
+                _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
+                    finish(url.flatMap { usableURL($0 as URL) })
+                }
+            case 2:
+                // 按 provider 实际注册的 exact identifier 逐个 loadItem，
+                // 文本/URL 类型优先，不请求父类型猜测
+                let ids = provider.registeredTypeIdentifiers.sorted { rank($0) < rank($1) }
+                loadItems(provider: provider, ids: ids, index: 0, finish: finish)
+            case 3:
+                let ids = provider.registeredTypeIdentifiers
+                    .filter { isTextOrURLType($0) }
+                    .sorted { rank($0) < rank($1) }
+                loadData(provider: provider, ids: ids, index: 0, finish: finish)
+            default:
+                attempt(providerIndex: providerIndex + 1, step: 0)
             }
         }
-        attempt(providerIndex: 0, typeIndex: 0)
+        attempt(providerIndex: 0, step: 0)
+    }
+
+    private static func loadItems(provider: NSItemProvider, ids: [String], index: Int,
+                                  finish: @escaping (String?) -> Void) {
+        guard index < ids.count else { finish(nil); return }
+        provider.loadItem(forTypeIdentifier: ids[index], options: nil) { item, _ in
+            if let text = usableText(from: item) {
+                finish(text)
+            } else {
+                loadItems(provider: provider, ids: ids, index: index + 1, finish: finish)
+            }
+        }
+    }
+
+    private static func loadData(provider: NSItemProvider, ids: [String], index: Int,
+                                 finish: @escaping (String?) -> Void) {
+        guard index < ids.count else { finish(nil); return }
+        _ = provider.loadDataRepresentation(forTypeIdentifier: ids[index]) { data, _ in
+            if let data, let text = usableText(from: data as NSData) {
+                finish(text)
+            } else {
+                loadData(provider: provider, ids: ids, index: index + 1, finish: finish)
+            }
+        }
+    }
+
+    private static func isTextOrURLType(_ id: String) -> Bool {
+        guard let type = UTType(id) else { return false }
+        return type.conforms(to: .plainText) || type.conforms(to: .text) || type.conforms(to: .url)
+    }
+
+    /// 文本类排前面，URL 其次，其它最后
+    private static func rank(_ id: String) -> Int {
+        guard let type = UTType(id) else { return 3 }
+        if type.conforms(to: .plainText) { return 0 }
+        if type.conforms(to: .url) { return 1 }
+        if type.conforms(to: .text) { return 2 }
+        return 3
     }
 
     /// 把取到的载荷清洗成可用文本：URL 只认 http/https/magnet；
@@ -1250,17 +1310,32 @@ private struct PasteLinkButton: View {
     /// file:// 路径的丢弃，绝不填进链接框
     private static func usableText(from item: NSSecureCoding?) -> String? {
         switch item {
-        case let url as URL:
-            guard let scheme = url.scheme?.lowercased(), ["http", "https", "magnet"].contains(scheme) else { return nil }
-            return url.absoluteString
-        case let string as String:
-            return usablePlainText(string)
-        case let data as Data:
-            guard let string = String(data: data, encoding: .utf8) else { return nil }
-            return usablePlainText(string)
+        case let attributed as NSAttributedString:
+            return usablePlainText(attributed.string)
+        case let url as NSURL:
+            return usableURL(url as URL)
+        case let string as NSString:
+            return usablePlainText(string as String)
+        case let data as NSData:
+            let data = data as Data
+            if let string = String(data: data, encoding: .utf8),
+               let text = usablePlainText(string) {
+                return text
+            }
+            // public.url 的 data 表示是 URL 的字节形式
+            if let url = URL(dataRepresentation: data, relativeTo: nil) {
+                return usableURL(url)
+            }
+            return nil
         default:
             return nil
         }
+    }
+
+    private static func usableURL(_ url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(),
+              ["http", "https", "magnet"].contains(scheme) else { return nil }
+        return url.absoluteString
     }
 
     private static func usablePlainText(_ string: String) -> String? {
