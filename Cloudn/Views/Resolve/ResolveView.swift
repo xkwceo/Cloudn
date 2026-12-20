@@ -452,10 +452,12 @@ struct ResolveView: View {
     }
 
     private var composerPasteButton: some View {
-        PasteLinkButton { text in
+        PasteLinkButton(action: { text in
             markClipboardHandled()
             open(text: text)
-        }
+        }, onFailure: {
+            app.show("没能从剪贴板取到链接，请长按输入框粘贴", error: true)
+        })
         .buttonBorderShape(.capsule)
         .tint(Self.pasteTint)
         .controlSize(.small)
@@ -624,10 +626,12 @@ struct ResolveView: View {
             }
             Spacer(minLength: 0)
             // 系统粘贴控件：读取剪贴板不弹授权提示
-            PasteLinkButton { text in
+            PasteLinkButton(action: { text in
                 markClipboardHandled()
                 open(text: text)
-            }
+            }, onFailure: {
+                app.show("没能从剪贴板取到链接，请长按输入框粘贴", error: true)
+            })
             .labelStyle(.titleOnly)
             .buttonBorderShape(.capsule)
             // 系统粘贴按钮的文字固定是白色：深色模式下墨色是浅色，换成深暖灰，否则看不清（对比度不足时系统也会拒绝粘贴）
@@ -832,6 +836,12 @@ struct ResolveView: View {
     }
 
     private func open(text: String) {
+        // 防御：pasteboard 缓存之类的 file:// 路径不是链接，绝不填进链接框
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !(trimmedText.lowercased().hasPrefix("file://") && !trimmedText.contains(where: \.isWhitespace)) else {
+            app.show("没能从剪贴板取到链接，请长按输入框粘贴", error: true)
+            return
+        }
         input = text
         pwd = ""
         submit()
@@ -1190,43 +1200,74 @@ private struct SniffOffer {
     var loginKind: AccountKind?
 }
 
-/// 系统粘贴按钮（链接版）：同时接受 URL 与纯文本两种剪贴板内容。
+/// 系统粘贴按钮（链接版）：优先取纯文本表示，其次才试 URL。
 /// 只用 PasteButton(payloadType: String.self) 时，从 YouTube 等 App 复制的链接
 /// 剪贴板里常常只有 public.url 一种类型，String 载荷取不到、点按毫无反应；
-/// 改用 supportedContentTypes 后两种都能拿到。仍是系统控件，用户点按才读取，
-/// 不自动读剪贴板、不弹授权提示
+/// 但 .url 优先也不行：富文本剪贴板按 .url 取到的是系统 pasteboard 缓存的
+/// file:///var/mobile/Library/Caches/com.apple.Pasteboard/… 本地路径，
+/// 会把真正的 https 链接挡掉（1.4.5 真机回归）。所以纯文本优先、遍历所有
+/// item、URL 只认 http/https/magnet、file:// 一律丢弃继续试其他表示。
+/// 仍是系统控件，用户点按才读取，不自动读剪贴板、不弹授权提示
 private struct PasteLinkButton: View {
     let action: (String) -> Void
+    let onFailure: () -> Void
 
     var body: some View {
-        PasteButton(supportedContentTypes: [.url, .plainText, .text]) { providers in
-            guard let provider = providers.first else { return }
-            Self.loadText(from: provider) { text in
-                guard let text, !text.isEmpty else { return }
-                DispatchQueue.main.async { action(text) }
+        PasteButton(supportedContentTypes: [.plainText, .utf8PlainText, .text, .url]) { providers in
+            Self.loadText(from: providers) { text in
+                DispatchQueue.main.async {
+                    if let text { action(text) } else { onFailure() }
+                }
             }
         }
     }
 
-    private static func loadText(from provider: NSItemProvider, completion: @escaping (String?) -> Void) {
-        let types: [UTType] = [.url, .plainText, .text]
-        func attempt(_ index: Int) {
-            guard index < types.count else { completion(nil); return }
-            provider.loadItem(forTypeIdentifier: types[index].identifier, options: nil) { item, _ in
-                let text: String?
-                switch item {
-                case let url as URL: text = url.absoluteString
-                case let string as String: text = string
-                case let data as Data: text = String(data: data, encoding: .utf8)
-                default: text = nil
-                }
-                if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    /// 按「纯文本 → URL」的类型优先级逐个 item 尝试，拿到可用内容就停
+    private static func loadText(from providers: [NSItemProvider], completion: @escaping (String?) -> Void) {
+        let types: [UTType] = [.plainText, .utf8PlainText, .text, .url]
+        func attempt(providerIndex: Int, typeIndex: Int) {
+            guard providerIndex < providers.count else { completion(nil); return }
+            guard typeIndex < types.count else { attempt(providerIndex: providerIndex + 1, typeIndex: 0); return }
+            let provider = providers[providerIndex]
+            let type = types[typeIndex]
+            guard provider.hasItemConformingToTypeIdentifier(type.identifier) else {
+                attempt(providerIndex: providerIndex, typeIndex: typeIndex + 1)
+                return
+            }
+            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in
+                if let text = usableText(from: item) {
                     completion(text)
                 } else {
-                    attempt(index + 1)
+                    attempt(providerIndex: providerIndex, typeIndex: typeIndex + 1)
                 }
             }
         }
-        attempt(0)
+        attempt(providerIndex: 0, typeIndex: 0)
+    }
+
+    /// 把取到的载荷清洗成可用文本：URL 只认 http/https/magnet；
+    /// 纯文本保留原文（分享文案、口令靠识别逻辑提取），但整段就是
+    /// file:// 路径的丢弃，绝不填进链接框
+    private static func usableText(from item: NSSecureCoding?) -> String? {
+        switch item {
+        case let url as URL:
+            guard let scheme = url.scheme?.lowercased(), ["http", "https", "magnet"].contains(scheme) else { return nil }
+            return url.absoluteString
+        case let string as String:
+            return usablePlainText(string)
+        case let data as Data:
+            guard let string = String(data: data, encoding: .utf8) else { return nil }
+            return usablePlainText(string)
+        default:
+            return nil
+        }
+    }
+
+    private static func usablePlainText(_ string: String) -> String? {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        // 整段是一个 file:// 路径（pasteboard 缓存等）：不是链接，丢弃
+        if trimmed.lowercased().hasPrefix("file://"), !trimmed.contains(where: \.isWhitespace) { return nil }
+        return string
     }
 }
