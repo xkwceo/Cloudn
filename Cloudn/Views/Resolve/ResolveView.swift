@@ -1209,7 +1209,7 @@ private struct SniffOffer {
 /// 而 .url 优先时 loadItem(public.url) 又会把富文本剪贴板强制成
 /// file:///var/mobile/Library/Caches/com.apple.Pasteboard/… 缓存路径（1.4.5 回归）。
 /// 现写法：supportedContentTypes 只列 [.plainText, .url] 两种 exact 类型，
-/// 回调里对每个 provider 依次用官方 loadObject(NSString/NSURL)（系统负责
+/// 回调里对每个 provider 依次用官方 loadObject(String/URL)（系统负责
 /// 类型强制转换）、按 registeredTypeIdentifiers 的 exact identifier loadItem、
 /// loadDataRepresentation 兜底，返回形态全处理（NSString/String/NSURL/URL/
 /// Data/NSAttributedString），逐个候选清洗，file:// 一律丢弃继续试。
@@ -1239,16 +1239,16 @@ private struct PasteLinkButton: View {
             }
             switch step {
             case 0:
-                // 官方对象加载：NSString 的 readableTypeIdentifiers 含
+                // 官方对象加载：String 的 readableTypeIdentifiers 含
                 // public.utf8-plain-text / public.plain-text，系统做强制转换
-                guard provider.canLoadObject(ofClass: NSString.self) else { next(); return }
-                _ = provider.loadObject(ofClass: NSString.self) { string, _ in
-                    finish(string.flatMap { usablePlainText($0 as String) })
+                guard provider.canLoadObject(ofClass: String.self) else { next(); return }
+                _ = provider.loadObject(ofClass: String.self) { string, _ in
+                    finish(string.flatMap { usablePlainText($0) })
                 }
             case 1:
-                guard provider.canLoadObject(ofClass: NSURL.self) else { next(); return }
-                _ = provider.loadObject(ofClass: NSURL.self) { url, _ in
-                    finish(url.flatMap { usableURL($0 as URL) })
+                guard provider.canLoadObject(ofClass: URL.self) else { next(); return }
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    finish(url.flatMap { usableURL($0) })
                 }
             case 2:
                 // 按 provider 实际注册的 exact identifier 逐个 loadItem，
