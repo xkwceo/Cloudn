@@ -295,13 +295,13 @@ struct VideoResultView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element[0].id) { index, options in
                     let media = selection(options)
-                    HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
+                      HStack(spacing: 12) {
                         FileIcon(name: media.fileName)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(media.fileName).lineLimit(2).truncationMode(.middle).font(.subheadline).foregroundStyle(Color.ink)
-                            if options.count > 1 { qualityPicker(options, selected: media) }
                             HStack(spacing: 6) {
-                                if options.count == 1, let quality = qualityText(media) { Text(quality) }
+                                if options.count == 1, qualityText(media) != nil { Text(cleanQuality(media)) }
                                 if let size = sizeText(media) {
                                     Text(size)
                                 } else if probing.contains(media.id) {
@@ -319,6 +319,8 @@ struct VideoResultView: View {
                             .buttonStyle(CircleIconButtonStyle(size: 32))
                             .accessibilityLabel("在线播放")
                         DownloadStateControl(item: state(of: media)) { download([media]) }
+                      }
+                      if options.count > 1 { qualityPicker(options, selected: media) }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -347,28 +349,153 @@ struct VideoResultView: View {
         }
     }
 
-    /// 清晰度选择（效果图 chips）：组内第一个是最高画质
+    /// 清晰度选择（全部档胶囊，自动换行）：胶囊按画质高到低排，默认选中沿用解析结果
     private func qualityPicker(_ options: [VideoMedia], selected: VideoMedia) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(options) { option in
-                    FilterChip(title: optionTitle(option), selected: option.id == selected.id) {
-                        chosen[option.variantGroup] = option.id
-                        Task { await probe([option]) }
-                    }
-                }
+        FlowLayout(spacing: 10, lineSpacing: 16) {
+            ForEach(sortedByQuality(options), id: \.id) { option in
+                qualityChip(option, selected: option.id == selected.id)
             }
-            .padding(.vertical, 2)
         }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .padding(.top, 7)
         .onAppear { Task { await probe(options) } }
-        .accessibilityLabel("清晰度：\(selected.quality)")
+        .accessibilityLabel("清晰度：\(cleanQuality(selected))")
     }
 
-    private func optionTitle(_ media: VideoMedia) -> String {
-        var parts = [qualityText(media) ?? media.fileName]
-        if let size = sizeText(media) { parts.append(size) }
-        return parts.joined(separator: " · ")
+    private func qualityChip(_ option: VideoMedia, selected: Bool) -> some View {
+        let badge = qualityBadge(option)
+        return Button {
+            chosen[option.variantGroup] = option.id
+            Task { await probe([option]) }
+        } label: {
+            Text(cleanQuality(option))
+                .font(.subheadline.weight(selected ? .bold : .semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 15)
+                .padding(.vertical, 9)
+                .frame(minHeight: 38)
+                .foregroundStyle(selected ? Color.white : Color.ink)
+                .background {
+                    if selected {
+                        Capsule().fill(Color.brandGradient)
+                    } else {
+                        Capsule().fill(Color.white.opacity(0.5))
+                    }
+                }
+                .overlay {
+                    if !selected {
+                        Capsule().strokeBorder(Color.hairline, lineWidth: 1)
+                    }
+                }
+                .shadow(color: selected ? Color(hex: 0x0D9488).opacity(0.25) : .clear, radius: 6, y: 3)
+                .overlay(alignment: .topTrailing) {
+                    if let badge {
+                        Text(badge.text)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(LinearGradient(colors: badge.colors, startPoint: .leading, endPoint: .trailing), in: Capsule())
+                            .fixedSize()
+                            .offset(x: 7, y: -9)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(cleanQuality(option) + (badge.map { "，\($0.text)" } ?? "") + (sizeText(option).map { "，\($0)" } ?? ""))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .sensoryFeedback(.selection, trigger: selected)
+    }
+
+    /// 胶囊显示名（全平台统一哔哩哔哩式写法，只改显示不改原始 quality）：
+    /// 去掉「· AV1（需 A17 Pro…）」长后缀；4320p60→8K、2160p60→4K、1440p60→2K 1440P；
+    /// 其余数字档大小写统一大写 P（1080p60→1080P60）；原画/HD/SD/HLS/原图等保持原名
+    private func cleanQuality(_ media: VideoMedia) -> String {
+        var name = qualityText(media) ?? media.fileName
+        if let cut = name.range(of: "·") { name = String(name[..<cut.lowerBound]) }
+        if let cut = name.range(of: "（") { name = String(name[..<cut.lowerBound]) }
+        if let cut = name.range(of: "(") { name = String(name[..<cut.lowerBound]) }
+        name = name.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { return media.fileName }
+        let compact = name.uppercased().replacingOccurrences(of: " ", with: "")
+        if compact.hasPrefix("4320P") { return "8K" }
+        if compact.hasPrefix("2160P") { return "4K" }
+        if compact.hasPrefix("1440P") { return "2K 1440P" }
+        // 数字后的小写 p 统一大写（1080p60→1080P60），其它文字不动
+        return name.replacingOccurrences(of: "([0-9])p", with: "$1P", options: .regularExpression)
+    }
+
+    /// 胶囊显示顺序：画质高到低（8K > 杜比视界 > HDR > 4K > 2K > 1080P60 > 1080P+ > 1080P
+    /// > 720P60 > 720P > 480P > 360P > 240P > 144P > 仅音频最后）。
+    /// 只改显示顺序，默认选中与原始 quality 不变；同权重保持原相对顺序（稳定排序）；
+    /// 无法识别的画质名（原画/HD/SD/HLS 等）排在可识别档位之后、仅音频之前，不丢档
+    private func sortedByQuality(_ options: [VideoMedia]) -> [VideoMedia] {
+        options.enumerated()
+            .sorted { a, b in
+                let wa = qualityRank(a.element), wb = qualityRank(b.element)
+                return wa != wb ? wa > wb : a.offset < b.offset
+            }
+            .map(\.element)
+    }
+
+    /// 排序权重：分辨率数字为主，60 帧/+ 各加一点排在同分辨率普通档前面；
+    /// 杜比视界/HDR 固定排在 8K 与 4K 之间；无法识别为 -1，仅音频为 -2
+    private func qualityRank(_ media: VideoMedia) -> Int {
+        let raw = (qualityText(media) ?? "").uppercased().replacingOccurrences(of: " ", with: "")
+        if media.kind == .audio || raw.contains("仅音频") || raw == "音频" { return -2 }
+        if raw.contains("杜比") { return 4000 }
+        if raw.contains("HDR") { return 3900 }
+        var height = 0
+        if raw.contains("8K") || raw.hasPrefix("4320P") { height = 4320 }
+        else if raw.contains("4K") || raw.hasPrefix("2160P") { height = 2160 }
+        else if raw.contains("2K") || raw.hasPrefix("1440P") { height = 1440 }
+        else if let match = raw.range(of: "[0-9]+(?=P)", options: .regularExpression) {
+            height = Int(raw[match]) ?? 0
+        }
+        guard height > 0 else { return -1 }
+        var rank = height
+        if raw.contains("P60") { rank += 30 }
+        if raw.contains("P+") || raw.contains("P＋") { rank += 20 }
+        return rank
+    }
+
+    private func isAV1(_ media: VideoMedia) -> Bool {
+        (qualityText(media) ?? "").uppercased().contains("AV1")
+    }
+
+    /// 当前选中的 AV1 档（选中才在下载按钮上方出机型提示，选普通档不显示）
+    private var selectedAV1: VideoMedia? {
+        videoRows.map(selection).first { isAV1($0) }
+    }
+
+    /// 胶囊右上角小标：所有档位标签固定按画质名映射（无推荐标），命中不了不带标
+    private func qualityBadge(_ media: VideoMedia) -> (text: String, colors: [Color])? {
+        let raw = (qualityText(media) ?? "").uppercased().replacingOccurrences(of: " ", with: "")
+        if raw.contains("杜比") { return ("影院级", [Color(hex: 0x111827), Color(hex: 0x6D28D9)]) }
+        if raw.contains("HDR") { return ("高动态", [Color(hex: 0x7C3AED), Color(hex: 0xDB2777)]) }
+        if media.kind == .audio || raw.contains("仅音频") || raw == "音频" {
+            return ("只下声音", [Color(hex: 0xA855F7), Color(hex: 0xEC4899)])
+        }
+        let teal = [Color(hex: 0x14B8A6), Color(hex: 0x0EA5E9)]
+        let blue = [Color(hex: 0x38BDF8), Color(hex: 0x818CF8)]
+        if raw.contains("1080P+") || raw.contains("1080P＋") { return ("高码率", teal) }
+        // 分辨率档位：取 P 前的数字（1080P60 → 1080），8K/4K/2K 单独认
+        var height = 0
+        if raw.contains("8K") { height = 4320 } else if raw.contains("4K") { height = 2160 }
+        else if raw.contains("2K") { height = 1440 }
+        else if let match = raw.range(of: "[0-9]+(?=P)", options: .regularExpression) {
+            height = Int(raw[match]) ?? 0
+        }
+        switch height {
+        case 2160...: return ("超清", [Color(hex: 0x7C3AED), Color(hex: 0xDB2777)])
+        case 1440..<2160: return ("超清", teal)
+        case 1080, 720:
+            if raw.contains("P60") { return ("高帧率", teal) }
+            return height == 1080 ? ("高清", teal) : ("省流量", blue)
+        case 480: return ("更省", blue)
+        case 1...360: return ("极省", blue)
+        default: return nil
+        }
     }
 
     // MARK: 大小与清晰度探测
@@ -682,9 +809,28 @@ struct VideoResultView: View {
         let targets = selecting ? withLive(picked) : downloadAll
         // 数量按作品算：实况照片的视频随图片一起下，不另计
         let count = selecting ? picked.count : videoRows.count + images.count
+        let single = !selecting && count == 1 ? videoRows.first.map(selection) : nil
         let title = selecting ? (picked.isEmpty ? "选择要下载的图片" : "下载所选 · \(count) 张")
-            : (count > 1 ? "全部下载 · \(count) 项" : "立即下载")
+            : (count > 1 ? "全部下载 · \(count) 项"
+               : "立即下载" + (single.map { " · \(cleanQuality($0))" + (sizeText($0).map { " · \($0)" } ?? "") } ?? ""))
         VStack(spacing: 8) {
+            if !selecting, let av1 = selectedAV1 {
+                HStack(alignment: .top, spacing: 8) {
+                    Text("⚠").font(.footnote.weight(.bold))
+                    Text("你选的 \(cleanQuality(av1)) 是 AV1 编码，需 A17 Pro / M3 及以上机型才能播放，老机型下下来可能播不了")
+                        .font(.footnote.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color(hex: 0x7C2D12))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LinearGradient(colors: [Color(hex: 0xFFEDD5).opacity(0.92), Color(hex: 0xFEE2E2).opacity(0.92)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(hex: 0xFB923C).opacity(0.55), lineWidth: 1) }
+            }
             Button {
                 download(targets)
                 selecting = false
@@ -755,6 +901,41 @@ struct VideoResultView: View {
         for m in pending { app.downloads.enqueue(media: m, result: result, folder: folder, group: group) }
         let skipped = medias.filter { !liveClipIDs.contains($0.id) }.count - units
         app.show(units > 1 ? "已加入下载 \(units) 个" + (skipped > 0 ? " · 跳过 \(skipped) 个已下载" : "") : "已加入下载")
+    }
+}
+
+/// 胶囊流式布局：按可用宽度自动换行（画质全部档）
+private struct FlowLayout: Layout {
+    var spacing: CGFloat = 10
+    var lineSpacing: CGFloat = 16
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > maxWidth {
+                widest = max(widest, x - spacing)
+                x = 0; y += lineHeight + lineSpacing; lineHeight = 0
+            }
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        widest = max(widest, x > 0 ? x - spacing : 0)
+        return CGSize(width: proposal.width ?? widest, height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, lineHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX; y += lineHeight + lineSpacing; lineHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
     }
 }
 
