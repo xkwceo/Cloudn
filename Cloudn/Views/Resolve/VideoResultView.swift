@@ -511,7 +511,7 @@ struct VideoResultView: View {
                             .foregroundStyle(Color.ink)
                             .padding(.horizontal, 6)
                             .frame(height: 18)
-                            .background(.ultraThinMaterial, in: Capsule())
+                            .background(Color.surface, in: Capsule())
                             .padding(8)
                             .accessibilityLabel("实况照片")
                     }

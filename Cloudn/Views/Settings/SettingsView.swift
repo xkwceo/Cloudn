@@ -30,10 +30,18 @@ struct SettingsView: View {
                     }
                     divider
                     iconRow(.clock, 2) {
-                        Picker("下载限速", selection: $settings.speedLimitKB) {
-                            ForEach(SpeedLimitOption.allCases) { Text($0.title).tag($0.rawValue) }
+                        // 不在 Form 里时 Picker 默认只居中显示选中值、标题不显示，
+                        // 必须自己排标题 + 右侧菜单值，与其他行左对齐
+                        HStack {
+                            Text("下载限速").foregroundStyle(Color.ink)
+                            Spacer()
+                            Picker("下载限速", selection: $settings.speedLimitKB) {
+                                ForEach(SpeedLimitOption.allCases) { Text($0.title).tag($0.rawValue) }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .foregroundStyle(Color.ink2)
                         }
-                        .foregroundStyle(Color.ink)
                     }
                     divider
                     NavigationLink { PlatformConnectionsView() } label: {

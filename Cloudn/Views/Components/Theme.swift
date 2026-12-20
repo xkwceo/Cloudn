@@ -36,7 +36,7 @@ extension Color {
     /// 页面底色
     static let paper = dynamic(0xDDEFE6, 0x0B1A1E)
     /// 卡片
-    static let surface = dynamicAlpha(0xFFFFFF, 0.55, 0xFFFFFF, 0.08)
+    static let surface = dynamicAlpha(0xFFFFFF, 0.66, 0xFFFFFF, 0.14)
     /// 图标底、输入框底等弱填充
     static let fillMuted = dynamicAlpha(0xFFFFFF, 0.38, 0xFFFFFF, 0.07)
     /// 1pt 细线
@@ -242,11 +242,12 @@ extension Label where Title == Text, Icon == Image {
 // MARK: - 卡片与列表
 
 extension View {
-    /// 卡片：玻璃拟态——毛玻璃材质 + 半透明白 + 高光描边 + 柔影
+    /// 卡片：玻璃拟态——半透明白 + 高光描边 + 柔影。
+    /// 不用实时毛玻璃材质：每张卡一个 backdrop blur，切页/滚动时整屏重算，
+    /// 真机表现为残影卡顿；半透明白底在渐变背景上视觉接近，渲染便宜得多
     func card(radius: CGFloat = 20, padding: CGFloat? = nil) -> some View {
         self
             .padding(padding ?? 0)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .background(Color.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -255,7 +256,7 @@ extension View {
                                        startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 1)
             }
-            .shadow(color: Color(hex: 0x468273).opacity(0.18), radius: 16, y: 8)
+            .shadow(color: Color(hex: 0x468273).opacity(0.12), radius: 8, y: 4)
     }
 
     /// List / Form 放到纸色底上
@@ -285,7 +286,7 @@ extension View {
 
     /// 浮层阴影（菜单、操作栏、Toast）：浅色是淡淡的暖棕，深色底上暖棕看不出来，改用更深的黑影把浮层托起来
     func floatingShadow() -> some View {
-        self.shadow(color: Color.floatingShadow, radius: 12, y: 6)
+        self.shadow(color: Color.floatingShadow, radius: 6, y: 3)
     }
 
     /// 底部悬浮栏纸色衬底：向上柔化过渡、向下铺满底部安全区，避免滚动列表与平台图标穿透到悬浮标签栏后面
@@ -404,7 +405,7 @@ struct PillButtonStyle: ButtonStyle {
     private var background: AnyShapeStyle {
         switch kind {
         case .primary: return AnyShapeStyle(Color.brandGradient)
-        case .secondary: return AnyShapeStyle(.ultraThinMaterial)
+        case .secondary: return AnyShapeStyle(Color.surface)
         case .dark: return AnyShapeStyle(Color.ink)
         }
     }
@@ -493,7 +494,7 @@ struct CircleIconButtonStyle: ButtonStyle {
         configuration.label
             .frame(width: size, height: size)
             .modifier(OnAccentForeground(fallback: filled ? nil : (foreground ?? Color.ink)))
-            .background(filled ? AnyShapeStyle(.tint) : AnyShapeStyle(.ultraThinMaterial), in: Circle())
+            .background(filled ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.surface), in: Circle())
             .overlay { if !filled { Circle().strokeBorder(Color.hairline, lineWidth: 1) } }
             // 视觉上小一些，点按区域不小于 44pt
             .frame(minWidth: 44, minHeight: 44)
@@ -540,7 +541,7 @@ struct FilterChip: View {
                 .padding(.vertical, 6)
                 .frame(minHeight: 32)
                 .foregroundStyle(selected ? Color.white : Color.ink)
-                .background(selected ? AnyShapeStyle(Color.brandGradient) : AnyShapeStyle(.ultraThinMaterial), in: Capsule())
+                .background(selected ? AnyShapeStyle(Color.brandGradient) : AnyShapeStyle(Color.surface), in: Capsule())
                 .overlay { if !selected { Capsule().strokeBorder(Color.hairline, lineWidth: 1) } }
                 .expandedHitArea(6)
         }
@@ -655,7 +656,6 @@ struct GradientIconTile: View {
                                  startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(width: size, height: size)
             .overlay { IconView(icon, size: size * 0.56).foregroundStyle(Color.white) }
-            .shadow(color: Color(hex: pair.0).opacity(0.35), radius: 6, y: 3)
             .accessibilityHidden(true)
     }
 }
@@ -664,10 +664,10 @@ struct GradientIconTile: View {
 enum TabBarStyle {
     static func apply() {
         let appearance = UITabBarAppearance()
-        appearance.configureWithDefaultBackground()
-        appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterial)
+        appearance.configureWithOpaqueBackground()
+        // 不用毛玻璃模糊：底部栏常驻，切页/滚动时 backdrop blur 一直重算
         appearance.backgroundColor = UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(hex: 0x0E2A33, alpha: 0.55) : UIColor(white: 1, alpha: 0.45) }
+            ? UIColor(hex: 0x10262E, alpha: 0.96) : UIColor(hex: 0xEDF7F3, alpha: 0.96) }
         appearance.shadowColor = UIColor { $0.userInterfaceStyle == .dark
             ? UIColor(white: 1, alpha: 0.15) : UIColor(white: 1, alpha: 0.7) }
         UITabBar.appearance().standardAppearance = appearance
@@ -675,7 +675,9 @@ enum TabBarStyle {
     }
 }
 
-/// 玻璃拟态全局背景：青瓷粉蓝渐变 + 柔光色晕，毛玻璃卡片透出底色
+/// 玻璃拟态全局背景：青瓷粉蓝渐变 + 柔光色晕。
+/// 色晕用径向渐变画，不用大半径 blur 滤镜：背景每页一份、切页时三页叠加，
+/// blur 是真机残影卡顿的主因；径向渐变视觉接近且几乎零成本
 struct GlassBackground: View {
     @Environment(\.colorScheme) private var scheme
 
@@ -686,16 +688,20 @@ struct GlassBackground: View {
                     ? [Color(hex: 0x0B1A1E), Color(hex: 0x0E2A33), Color(hex: 0x1E1B33)]
                     : [Color(hex: 0xCDEEE2), Color(hex: 0xDBEFFB), Color(hex: 0xFBDCE8)],
                 startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle().fill(Color(hex: 0x5EEAD4).opacity(scheme == .dark ? 0.30 : 0.55))
-                .frame(width: 320, height: 320).blur(radius: 90)
+            glow(Color(hex: 0x5EEAD4), opacity: scheme == .dark ? 0.30 : 0.50)
                 .offset(x: -140, y: -260)
-            Circle().fill(Color(hex: 0xF9A8D4).opacity(scheme == .dark ? 0.24 : 0.45))
-                .frame(width: 300, height: 300).blur(radius: 100)
+            glow(Color(hex: 0xF9A8D4), opacity: scheme == .dark ? 0.24 : 0.42)
                 .offset(x: 160, y: -60)
-            Circle().fill(Color(hex: 0x93C5FD).opacity(scheme == .dark ? 0.24 : 0.45))
-                .frame(width: 340, height: 340).blur(radius: 110)
+            glow(Color(hex: 0x93C5FD), opacity: scheme == .dark ? 0.24 : 0.42)
                 .offset(x: -60, y: 300)
         }
         .ignoresSafeArea()
+    }
+
+    private func glow(_ color: Color, opacity: Double) -> some View {
+        Ellipse()
+            .fill(RadialGradient(colors: [color.opacity(opacity), color.opacity(0)],
+                                 center: .center, startRadius: 0, endRadius: 190))
+            .frame(width: 380, height: 380)
     }
 }

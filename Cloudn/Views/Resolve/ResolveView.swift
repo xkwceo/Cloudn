@@ -106,8 +106,8 @@ struct ResolveView: View {
                 .readableWidth()
             }
             .scrollDismissesKeyboard(.immediately)
-            // 点空白处收起键盘
-            .simultaneousGesture(TapGesture().onEnded { focused = false })
+            // 不挂整页点按手势：会吞掉系统 PasteButton 的点按（剪贴板卡粘贴失效）；
+            // 收键盘靠下滑滚动，输入框内也有完成键
             .background(GlassBackground())
             .liftsToast()
             // 顶部已有 Vortex 大标题，导航栏不再叠一个「解析」
@@ -397,8 +397,7 @@ struct ResolveView: View {
                 .strokeBorder(Color(hex: 0x5EEAD4).opacity(focused || canSubmit ? 1 : 0.75),
                               lineWidth: focused || canSubmit ? 1.5 : 1)
         }
-        .shadow(color: Color(hex: 0x5EEAD4).opacity(0.35), radius: 10, y: 4)
-        .floatingShadow()
+        .shadow(color: Color(hex: 0x5EEAD4).opacity(0.30), radius: 6, y: 3)
     }
 
     @ViewBuilder
@@ -453,12 +452,9 @@ struct ResolveView: View {
     }
 
     private var composerPasteButton: some View {
-        PasteButton(payloadType: String.self) { strings in
-            guard let text = strings.first else { return }
-            Task { @MainActor in
-                markClipboardHandled()
-                open(text: text)
-            }
+        PasteLinkButton { text in
+            markClipboardHandled()
+            open(text: text)
         }
         .buttonBorderShape(.capsule)
         .tint(Self.pasteTint)
@@ -628,12 +624,9 @@ struct ResolveView: View {
             }
             Spacer(minLength: 0)
             // 系统粘贴控件：读取剪贴板不弹授权提示
-            PasteButton(payloadType: String.self) { strings in
-                guard let text = strings.first else { return }
-                Task { @MainActor in
-                    markClipboardHandled()
-                    open(text: text)
-                }
+            PasteLinkButton { text in
+                markClipboardHandled()
+                open(text: text)
             }
             .labelStyle(.titleOnly)
             .buttonBorderShape(.capsule)
@@ -1195,4 +1188,45 @@ private struct SniffOffer {
     var text = ""
     /// 可以就地登录的平台（需要登录 / 登录已失效时）
     var loginKind: AccountKind?
+}
+
+/// 系统粘贴按钮（链接版）：同时接受 URL 与纯文本两种剪贴板内容。
+/// 只用 PasteButton(payloadType: String.self) 时，从 YouTube 等 App 复制的链接
+/// 剪贴板里常常只有 public.url 一种类型，String 载荷取不到、点按毫无反应；
+/// 改用 supportedContentTypes 后两种都能拿到。仍是系统控件，用户点按才读取，
+/// 不自动读剪贴板、不弹授权提示
+private struct PasteLinkButton: View {
+    let action: (String) -> Void
+
+    var body: some View {
+        PasteButton(supportedContentTypes: [.url, .plainText, .text]) { providers in
+            guard let provider = providers.first else { return }
+            Self.loadText(from: provider) { text in
+                guard let text, !text.isEmpty else { return }
+                DispatchQueue.main.async { action(text) }
+            }
+        }
+    }
+
+    private static func loadText(from provider: NSItemProvider, completion: @escaping (String?) -> Void) {
+        let types: [UTType] = [.url, .plainText, .text]
+        func attempt(_ index: Int) {
+            guard index < types.count else { completion(nil); return }
+            provider.loadItem(forTypeIdentifier: types[index].identifier, options: nil) { item, _ in
+                let text: String?
+                switch item {
+                case let url as URL: text = url.absoluteString
+                case let string as String: text = string
+                case let data as Data: text = String(data: data, encoding: .utf8)
+                default: text = nil
+                }
+                if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    completion(text)
+                } else {
+                    attempt(index + 1)
+                }
+            }
+        }
+        attempt(0)
+    }
 }
